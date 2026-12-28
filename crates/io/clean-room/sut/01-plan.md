@@ -14,7 +14,7 @@ format taken from such code.
 
 | File | From | Licence | Size | Git blob | State |
 |---|---|---|---|---|---|
-| `SAH_BrushSmear.sut` | <https://github.com/MCMaricopaAZ/Brushes> at `3d206ece05e1` | CC0-1.0 (the repository's `LICENSE`) | 1,425,408 | `8dfa9262b91f3727e3f0a37c1585fb2a65c89f83` | not downloaded yet |
+| `SAH_BrushSmear.sut` | <https://github.com/MCMaricopaAZ/Brushes> at `3d206ece05e1` | CC0-1.0 (the repository's `LICENSE`) | 1,425,408 | `8dfa9262b91f3727e3f0a37c1585fb2a65c89f83` | downloaded; SHA-256 `f1422a7cf275aa7d8567909c6cd80b2eef2fb481d61873e075aec781a5f9a601` |
 
 One file cannot show how a setting varies. The facts it cannot settle stay marked open until more samples are found, and
 the importer reports a setting it does not understand instead of guessing.
