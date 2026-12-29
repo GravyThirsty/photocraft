@@ -16,6 +16,17 @@ Review menu and dialog layout in the supported interfaces, run the engine/UI tes
 
 The catalog cleanup removes 136 dormant rows for branded composer labels, PDF presets, old Photoshop defaults and the unused raw-opening label. No active non-localization call sites use those keys. Current PhotoCraft defaults and required compatibility descriptions remain intact. Regression guards cover production Rust display literals and catalog keys; explicit exceptions document interchange descriptions and identifiers.
 
+## Comic Panel (layer.panel.*)
+
+The tool that draws the panels of a comic page and cuts them apart is the **Comic Panel Tool**. It sits in the Frame Tool's group (key K). Its commands are New Panel, Split Panel, Divide Panel and Panel Properties.
+
+Check of 2026-12-28 (standards/naming.md rule 4):
+
+- *Web search:* no software trademark found for "Comic Panel Tool". Other programs and their users say "comic panel" as an ordinary description of a frame on a comic page; Krita's manual describes a Comic Panel Editing Tool.
+- *Registers:* not searched yet.
+
+This is a naming record, not a legal determination.
+
 ## Outline Fill (paint.outlineFill)
 
 The tool that fills or strokes a freehand, Alt-click, rectangle or ellipse outline, instead of selecting it, is the **Outline Fill Tool**. It sits in the Paint Bucket's group (key G).

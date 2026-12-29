@@ -93,6 +93,7 @@ fn card(tool: Tool) -> Option<(&'static str, &'static str)> {
         Tool::Slice => (tl!("Slice tool"), tl!("Cuts the image into slices for export.")),
         Tool::SliceSelect => (tl!("Slice Select tool"), tl!("Picks, moves and resizes slices.")),
         Tool::Frame => (tl!("Frame tool"), tl!("Draws a frame that holds and masks an image.")),
+        Tool::ComicPanel => (tl!("Comic Panel tool"), tl!("Draws comic panels and cuts them apart.")),
         Tool::Eyedropper => (tl!("Eyedropper tool"), tl!("Picks a color from the image as the foreground color.")),
         Tool::ColorSampler => (tl!("Color Sampler tool"), tl!("Places points whose color values the Info panel shows.")),
         Tool::Ruler => (tl!("Ruler tool"), tl!("Measures distances and angles in the image.")),

@@ -2501,7 +2501,7 @@ pub const DEFAULT_TOOLBAR: &[&[&str]] = &[
     &["SelectionBrush", "Lasso", "PolygonLasso", "MagneticLasso"],
     &["ObjectSelection", "QuickSelection", "MagicWand"],
     &["Crop", "PerspectiveCrop", "Slice", "SliceSelect"],
-    &["Frame"],
+    &["Frame", "ComicPanel"],
     &["Eyedropper", "ColorSampler", "Ruler", "Note", "Count"],
     &["SpotHealing", "Remove", "Healing", "Patch", "ContentAwareMove", "RedEye"],
     &["Brush", "Pencil", "ColorReplacement", "MixerBrush"],

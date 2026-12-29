@@ -136,6 +136,10 @@ pub(crate) enum PickTarget {
         document: DocId,
         layer: LayerId,
     },
+    /// The border of comic panel `panel` (Properties), or of the panels drawn next.
+    PanelBorder {
+        panel: Option<(DocId, LayerId)>,
+    },
     /// The Note tool's colour for new notes.
     NoteColor,
     /// The pasteboard's custom colour.
@@ -187,6 +191,7 @@ impl PickTarget {
             PickTarget::ArtboardBackground => "artboardBackground".into(),
             PickTarget::FrameToolStroke => "frameToolStroke".into(),
             PickTarget::FrameStroke { .. } => "frameStroke".into(),
+            PickTarget::PanelBorder { .. } => "panelBorder".into(),
             PickTarget::NoteColor => "noteColor".into(),
             PickTarget::Pasteboard => "pasteboard".into(),
             PickTarget::RemoveOverlayColor => "removeOverlayColor".into(),
@@ -210,6 +215,7 @@ enum Identity<'a> {
     NewSolidFill(u64),
     FillBehind(u64, u64),
     FrameStroke(u64, u64),
+    PanelBorder(Option<(u64, u64)>),
 }
 
 impl PickTarget {
@@ -234,6 +240,7 @@ impl PickTarget {
             PickTarget::NewSolidFill { document, .. } => Identity::NewSolidFill(document.0),
             PickTarget::FillBehind { document, layer, .. } => Identity::FillBehind(document.0, layer.0),
             PickTarget::FrameStroke { document, layer } => Identity::FrameStroke(document.0, layer.0),
+            PickTarget::PanelBorder { panel } => Identity::PanelBorder(panel.map(|(document, layer)| (document.0, layer.0))),
         }
     }
 }
@@ -859,6 +866,7 @@ fn commit(app: &mut PhotocraftApp, profile: Option<CmykConverter>, target: PickT
             Ok(json!({ "color": color }))
         }
         PickTarget::FrameStroke { document, layer } => crate::frame_tool::confirm_frame_stroke_color(app, *document, *layer, picked.color),
+        PickTarget::PanelBorder { panel } => crate::canvas::tools::comic_panel::confirm_color(app, *panel, picked.color),
         // The Note tool's colour (#2144): with a note selected it recolours that note, one "Note Color" step; with none it
         // is the default for new notes (#11790).
         PickTarget::NoteColor => {

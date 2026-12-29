@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 
 /// A pass in which a stroke cell changed the value.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Change {
+pub(crate) struct Change {
     /// The history coalesce key of the edit's gesture; `None` for a one-step `Set`, which is its own engine step.
     pub coalesce: Option<String>,
 }
@@ -34,12 +34,12 @@ pub(super) fn land<T: Clone>(key: &str, events: &EditEvents<T>) -> Option<(T, Ch
 
 /// The engine's `stroke` parameter: `Null` removes the stroke. Opacity is in percent. The colour is left out for a
 /// non-solid paint, so the engine keeps the paint.
-pub(super) fn param(stroke: &Option<ShapeStroke>) -> Value {
+pub(crate) fn param(stroke: &Option<ShapeStroke>) -> Value {
     stroke.as_ref().map_or(Value::Null, json)
 }
 
 /// A stroke as the engine's `stroke` object.
-pub(super) fn json(s: &ShapeStroke) -> Value {
+pub(crate) fn json(s: &ShapeStroke) -> Value {
     let align = match s.align {
         StrokeAlign::Inside => "inside",
         StrokeAlign::Outside => "outside",
@@ -57,7 +57,7 @@ pub(super) fn json(s: &ShapeStroke) -> Value {
 /// clamped with an alert, #20782) and alignment. `key` prefixes the coalesce key of each gesture. Returns the change
 /// made in this pass (a pass applies only its own input) and whether the colour well was clicked: the caller opens the
 /// Color Picker for it (#2144).
-pub(super) fn cells(app: &mut PhotocraftApp, ui: &mut Ui, value: &mut Option<ShapeStroke>, key: &str) -> (Option<Change>, bool) {
+pub(crate) fn cells(app: &mut PhotocraftApp, ui: &mut Ui, value: &mut Option<ShapeStroke>, key: &str) -> (Option<Change>, bool) {
     let mut change = None;
     let on = Checkbox::new(Bind::given(value.is_some())).label(tl!("Stroke")).show(ui).events;
     if let Some((on, c)) = land(key, &on) {
@@ -94,7 +94,7 @@ pub(super) fn cells(app: &mut PhotocraftApp, ui: &mut Ui, value: &mut Option<Sha
 }
 
 /// The colour a stroke's well shows: its solid colour, else black.
-pub(super) fn color_of(s: &ShapeStroke) -> Srgba {
+pub(crate) fn color_of(s: &ShapeStroke) -> Srgba {
     let color = match s.paint {
         Fill::Solid(c) => c,
         _ => Color::BLACK,

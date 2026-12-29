@@ -109,6 +109,7 @@ const TABLES: &[Table] = &[
     ("installed_profiles", crate::installed_profiles::specs),
     ("layer_nav_cmds", crate::layer_nav_cmds::specs),
     ("frame_cmds", crate::frame_cmds::specs),
+    ("panel_cmds", crate::panel_cmds::specs),
     ("migrate_cmds", crate::migrate_cmds::specs),
     ("timeline_cmds", crate::timeline_cmds::specs),
     ("video_cmds", crate::video_cmds::specs),

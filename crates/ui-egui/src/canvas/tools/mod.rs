@@ -8,6 +8,7 @@
 
 // PLAN: the sheet's Files row says "no `mod crop`", but canvas-widgets-w20's decision (cw.P5) makes `canvas/tools/crop.rs`
 // the adapter `run` calls (`crop::pass`, `crop::finish`); the `mod` line is declared here.
+pub(crate) mod comic_panel;
 pub(crate) mod crop;
 pub(crate) mod dialog;
 pub(crate) mod move_tool;
@@ -147,6 +148,8 @@ pub(crate) struct CanvasTools {
     pub(crate) retouch: retouch::RetouchTools,
     /// The Outline Fill tool's outline.
     pub(crate) outline_fill: outline_fill::OutlineFillState,
+    /// The Comic Panel tool's drag.
+    pub(crate) comic_panel: comic_panel::ComicPanelState,
     /// The Perspective Crop tool.
     pub(crate) perspective: crate::perspective_crop_ui::PerspectiveCrop,
     /// The Crop tool.
@@ -209,6 +212,7 @@ impl Default for CanvasTools {
             slice: Default::default(),
             retouch: Default::default(),
             outline_fill: Default::default(),
+            comic_panel: Default::default(),
             perspective: Default::default(),
             crop: Default::default(),
             gesture_on: None,
@@ -349,6 +353,8 @@ pub(crate) enum Family {
     Inert,
     /// The Outline Fill tool.
     OutlineFill,
+    /// The Comic Panel tool.
+    ComicPanel,
 }
 
 /// The family `tool` belongs to. Clone Stamp and Healing are painting tools whose Alt press is the retouch source pick;
@@ -378,6 +384,7 @@ pub(crate) fn family(tool: Tool) -> Family {
         Tool::Slice | Tool::SliceSelect => Family::Slice,
         Tool::Patch | Tool::ContentAwareMove | Tool::RedEye | Tool::ObjectSelection => Family::Retouch,
         Tool::OutlineFill => Family::OutlineFill,
+        Tool::ComicPanel => Family::ComicPanel,
         Tool::Pen
         | Tool::FreeformPen
         | Tool::CurvaturePen
@@ -924,6 +931,7 @@ fn with_rig<R>(
         retouch,
         perspective,
         outline_fill,
+        comic_panel,
         hand_on,
         ..
     } = tools;
@@ -1007,6 +1015,7 @@ fn with_rig<R>(
                 Family::PerspectiveCrop => dynamic(boxed.insert(crate::perspective_crop_ui::tool(&scope, perspective, host))),
                 Family::Inert => dynamic(boxed.insert(Box::new(NoTool))),
                 Family::OutlineFill => dynamic(boxed.insert(outline_fill::tool(&scope, outline_fill, host))),
+                Family::ComicPanel => dynamic(boxed.insert(comic_panel::tool(&scope, comic_panel, host))),
             }
         };
         if command_wanted
@@ -1348,6 +1357,7 @@ pub(crate) fn after_run(app: &mut PhotocraftApp, tools: &mut CanvasTools, host: 
     crate::slice_ui::drain(app, &mut tools.slice, response);
     retouch::drain(app, &mut tools.retouch, response);
     outline_fill::drain(app, &mut tools.outline_fill, response);
+    comic_panel::drain(app, &mut tools.comic_panel, response);
     crate::perspective_crop_ui::drain(app, &mut tools.perspective, response);
     follow_rotation_gesture(app, tools, response);
     // The other views follow the canvas `host` the pass ran on: the main window's canvas or pane showing one view of

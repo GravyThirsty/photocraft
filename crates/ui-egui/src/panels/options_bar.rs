@@ -331,6 +331,7 @@ fn body(app: &mut PhotocraftApp, ui: &mut egui::Ui, hint: Option<&'static str>) 
         || crate::analysis::bars::options(app, ui, tool)
         || crate::slice_ui::options_bar(ui, app, tool)
         || crate::frame_tool::options_bar(app, ui, tool)
+        || crate::canvas::tools::comic_panel::options_bar(app, ui, tool)
         || crate::artboard_tool::options_bar(app, ui, tool)
     {
         return;

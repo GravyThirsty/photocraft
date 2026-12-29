@@ -74,6 +74,14 @@ fn a_saved_preset_holds_outline_fill_with_its_letter() {
 }
 
 #[test]
+fn a_saved_preset_holds_the_comic_panel_tool_with_its_letter() {
+    let (_, key) = TOOL_KEYS.iter().find(|(name, _)| *name == "ComicPanel").expect("Comic Panel has a .tbr key");
+    let preset = tbr::read(&save(&mut crate::session())).unwrap();
+    let panel = preset.toolbar.iter().flatten().find(|t| t.key == **key);
+    assert_eq!(panel.map(|t| &t.shortcut), Some(&Shortcut::Text("K".into())), "Comic Panel is in the preset on its letter");
+}
+
+#[test]
 fn a_preset_round_trips_the_lists_their_groups_and_the_letters() {
     let mut s = crate::session();
     s.execute("edit.toolbar", json!({"toolbar": [["Zoom", "Hand"], ["Move", "Lasso"]], "extras": [["Artboard", "Brush"], ["Frame"]]})).unwrap();

@@ -1071,6 +1071,11 @@ layer.frame.info
 layer.frame.convert
 layer.frame.setContent
 layer.frame.fit
+layer.panel.new
+layer.panel.split
+layer.panel.divide
+layer.panel.set
+layer.panel.info
 edit.presets.migratePresets
 image.trap
 timeline.create

@@ -434,6 +434,15 @@ pub fn option_keys(tool: Tool) -> &'static [&'static str] {
             outline_fill_new_layer,
             anti_alias
         ),
+        Tool::ComicPanel => reset!(
+            comic_panel_cut,
+            comic_panel_border,
+            comic_panel_row_gutter,
+            comic_panel_column_gutter,
+            comic_panel_copy,
+            comic_panel_rows,
+            comic_panel_columns
+        ),
         Tool::Type | Tool::VerticalType | Tool::HorizontalTypeMask | Tool::VerticalTypeMask => {
             reset!(type_font, type_style, type_size, type_aa, type_align, type_direction, type_style_defaults, type_color)
         }

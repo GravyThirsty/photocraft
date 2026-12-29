@@ -55,7 +55,7 @@ mod properties_stroke_range_tests;
 mod snap_tests;
 #[cfg(test)]
 mod star_radius_bar_tests;
-mod stroke;
+pub(crate) mod stroke;
 #[cfg(test)]
 mod stroke_options_tests;
 #[cfg(test)]

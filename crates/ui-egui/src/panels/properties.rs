@@ -432,6 +432,7 @@ fn layer_body(app: &mut PhotocraftApp, ui: &mut egui::Ui, layer: &Layer, compone
     } else if layer.frame.is_some() {
         crate::frame_tool::properties(app, ui, layer);
     } else {
+        crate::canvas::tools::comic_panel::properties(app, ui, layer);
         // Transform, Align, the kind's sections and Quick Actions.
         crate::layer_props_ui::properties(app, ui, layer, components, several);
     }

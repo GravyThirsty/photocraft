@@ -115,3 +115,38 @@ fn an_isolated_frame_draws_its_outside_stroke_past_the_outline() {
     assert!(p[0] > 0.98 && p[1] < 0.02, "{p:?}");
     assert!(px(&d, 22, 30)[1] > 0.98, "inside stays white");
 }
+
+/// Two comic panels side by side with a slanted gutter, each a bordered group holding a layer (#34949).
+#[test]
+fn comic_panels_round_trip_through_psd() {
+    let outlines = [
+        Path::new(vec![Subpath::polygon(&[(5.0, 5.0), (40.0, 5.0), (30.0, 55.0), (5.0, 55.0)])]),
+        Path::new(vec![Subpath::polygon(&[(46.0, 5.0), (75.0, 5.0), (75.0, 55.0), (36.0, 55.0)])]),
+    ];
+    let mut d = Document::with_background("page", Size::new(80, 60), ColorMode::Rgb, SampleType::U8, Color::WHITE);
+    for (i, path) in outlines.iter().enumerate() {
+        let art = Layer::raster(format!("Art {i}"), PixelFormat::RGBA8);
+        let mut g = Layer::group(format!("Panel {i}"), vec![art]);
+        if let LayerContent::Group(Group { frame_stroke, .. }) = &mut g.content {
+            *frame_stroke = Some(red_inside(2.0));
+        }
+        g.vector_mask = Some(VectorMask::new(path.clone()));
+        d.layers.push(g);
+    }
+    let bytes = export(&d, "page.psd", &ExportOptions::default()).unwrap().bytes;
+    let back = import("page.psd", &bytes).unwrap().document;
+    let panels: Vec<&Layer> = back.layers.iter().filter(|l| l.is_group()).collect();
+    assert_eq!(panels.len(), 2);
+    for (i, (panel, path)) in panels.iter().zip(&outlines).enumerate() {
+        assert_eq!(panel.name, format!("Panel {i}"));
+        assert_eq!(panel.children().map(|c| c[0].name.clone()), Some(format!("Art {i}")));
+        let LayerContent::Group(g) = &panel.content else { unreachable!() };
+        assert_eq!(g.frame_stroke, Some(red_inside(2.0)), "the border stays editable");
+        let kept = &panel.vector_mask.as_ref().expect("the outline").path.subpaths[0];
+        assert_eq!(kept.knots.len(), path.subpaths[0].knots.len());
+        for (a, b) in kept.knots.iter().zip(&path.subpaths[0].knots) {
+            assert!((a.anchor.x - b.anchor.x).abs() < 0.01 && (a.anchor.y - b.anchor.y).abs() < 0.01, "{a:?} {b:?}");
+        }
+    }
+    assert!(px(&back, 6, 30)[1] < 0.02, "the left panel's border is drawn");
+}

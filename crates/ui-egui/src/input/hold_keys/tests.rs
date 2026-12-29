@@ -439,6 +439,7 @@ fn the_command_stand_in_rule_is_the_table() {
         Tool::QuickSelection,
         Tool::ObjectSelection,
         Tool::Frame,
+        Tool::ComicPanel,
     ];
     assert_eq!(got, want, "which tools hand a ⌘ press to the Move tool");
 }

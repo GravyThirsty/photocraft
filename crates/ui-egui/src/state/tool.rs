@@ -84,6 +84,7 @@ pub enum Tool {
     Slice,
     SliceSelect,
     Frame,
+    ComicPanel,
     /// The toolbar's "•••" button made current by a plain click while Extra Tools is empty (#17833): a tool that does
     /// nothing on the canvas and has no options or letter. It is not in [`Tool::ALL`], so no toolbar slot, Edit Toolbar
     /// list or shortcut page shows it.
@@ -166,6 +167,7 @@ impl Tool {
             Self::Slice => "slice",
             Self::SliceSelect => "sliceSelect",
             Self::Frame => "frame",
+            Self::ComicPanel => "comicPanel",
             Self::EditToolbar => "editToolbar",
         }
     }
@@ -181,7 +183,7 @@ impl Tool {
             .copied()
     }
 
-    pub const ALL: [Tool; 72] = [
+    pub const ALL: [Tool; 73] = [
         Tool::Move,
         Tool::Artboard,
         Tool::RectMarquee,
@@ -254,6 +256,7 @@ impl Tool {
         Tool::Slice,
         Tool::SliceSelect,
         Tool::Frame,
+        Tool::ComicPanel,
     ];
 
     pub fn label(self) -> &'static str {
@@ -286,6 +289,7 @@ impl Tool {
             Tool::Slice => "Slice Tool",
             Tool::SliceSelect => "Slice Select Tool",
             Tool::Frame => "Frame Tool",
+            Tool::ComicPanel => "Comic Panel Tool",
             Tool::Gradient => "Gradient Tool",
             Tool::PaintBucket => "Paint Bucket Tool",
             Tool::OutlineFill => "Outline Fill Tool",
@@ -382,7 +386,7 @@ impl Tool {
             Tool::SelectionBrush | Tool::Lasso | Tool::PolygonLasso | Tool::MagneticLasso => 'L',
             Tool::MagicWand => 'W',
             Tool::Crop | Tool::PerspectiveCrop | Tool::Slice | Tool::SliceSelect => 'C',
-            Tool::Frame => 'K',
+            Tool::Frame | Tool::ComicPanel => 'K',
             Tool::Gradient | Tool::PaintBucket | Tool::OutlineFill => 'G',
             Tool::Type | Tool::VerticalType | Tool::HorizontalTypeMask | Tool::VerticalTypeMask => 'T',
             Tool::Hand => 'H',

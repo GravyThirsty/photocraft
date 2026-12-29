@@ -202,6 +202,8 @@ pub(crate) enum ToolCommand {
     SliceSelect,
     #[command(label = "Frame Tool", icon = "frame_placeholder", kind = "tool", group = "tools", default = "K", alias = "tools.select.frame")]
     Frame,
+    #[command(label = "Comic Panel Tool", icon = "comic-panel", kind = "tool", group = "tools", default = "K", alias = "tools.select.comicPanel")]
+    ComicPanel,
     /// The Edit Toolbar pseudo-tool (#17833): no letter, no slot of its own.
     #[command(label = "Edit Toolbar", icon = "more", kind = "tool", group = "tools", alias = "tools.select.editToolbar")]
     EditToolbar,
@@ -282,6 +284,7 @@ pub(crate) fn command_of(tool: Tool) -> ToolCommand {
         Tool::Slice => ToolCommand::Slice,
         Tool::SliceSelect => ToolCommand::SliceSelect,
         Tool::Frame => ToolCommand::Frame,
+        Tool::ComicPanel => ToolCommand::ComicPanel,
         Tool::EditToolbar => ToolCommand::EditToolbar,
     }
 }
@@ -361,6 +364,7 @@ pub(crate) fn tool_of(command: ToolCommand) -> Tool {
         ToolCommand::Slice => Tool::Slice,
         ToolCommand::SliceSelect => Tool::SliceSelect,
         ToolCommand::Frame => Tool::Frame,
+        ToolCommand::ComicPanel => Tool::ComicPanel,
         ToolCommand::EditToolbar => Tool::EditToolbar,
     }
 }

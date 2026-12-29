@@ -29,6 +29,7 @@ const TOOL_KEYS: &[(&str, &[u8; 4])] = &[
     ("Slice", b"SlcT"),
     ("SliceSelect", b"SlST"),
     ("Frame", b"FpoT"),
+    ("ComicPanel", b"cmpn"),
     ("Eyedropper", b"eyed"),
     ("ColorSampler", b"cols"),
     ("Ruler", b"meaT"),

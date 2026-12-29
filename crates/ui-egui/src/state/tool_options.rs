@@ -573,6 +573,20 @@ pub struct ToolOptions {
     pub outline_fill_feather: f32,
     /// Outline Fill › New Layer: paints on a new layer above the target instead of on it.
     pub outline_fill_new_layer: bool,
+    /// Comic Panel: a drag cuts the panel under it instead of drawing one.
+    pub comic_panel_cut: bool,
+    /// Comic Panel: the border of the panels it draws.
+    pub comic_panel_border: Option<photocraft_doc::ShapeStroke>,
+    /// Comic Panel: the space a cut or a division leaves between panels one above the other, in pixels.
+    pub comic_panel_row_gutter: f32,
+    /// Comic Panel: the space a cut or a division leaves between panels side by side, in pixels.
+    pub comic_panel_column_gutter: f32,
+    /// Comic Panel: the panels a cut or a division adds start with copies of the layers instead of empty.
+    pub comic_panel_copy: bool,
+    /// Comic Panel: the rows Divide Panel makes, whole.
+    pub comic_panel_rows: f32,
+    /// Comic Panel: the columns Divide Panel makes, whole.
+    pub comic_panel_columns: f32,
     /// Type tool: family, style name, size (pt), anti-aliasing and paragraph alignment.
     pub type_font: String,
     pub type_style: String,
@@ -1218,6 +1232,13 @@ impl Default for ToolOptions {
             outline_fill_stroke_location: "center".into(),
             outline_fill_feather: 0.0,
             outline_fill_new_layer: false,
+            comic_panel_cut: false,
+            comic_panel_border: Some(photocraft_engine::panel_cmds::default_border()),
+            comic_panel_row_gutter: photocraft_engine::panel_cmds::DEFAULT_ROW_GUTTER as f32,
+            comic_panel_column_gutter: photocraft_engine::panel_cmds::DEFAULT_COLUMN_GUTTER as f32,
+            comic_panel_copy: true,
+            comic_panel_rows: 2.0,
+            comic_panel_columns: 2.0,
             type_font: "Inter".into(),
             type_style: "Regular".into(),
             type_size: 50.0,

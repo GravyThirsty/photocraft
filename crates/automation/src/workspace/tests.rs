@@ -1732,6 +1732,9 @@ fn documents_filesystem_path_params(id: &str, params: &str) -> bool {
             | "paint.symmetryFromPath"
             // The `path` form of Outline Fill fills an inline vector path, as shape.create takes it.
             | "paint.outlineFill"
+            // A comic panel's outline is an inline vector path too.
+            | "layer.panel.new"
+            | "layer.panel.set"
             // "New Symmetry Path" and "Transform Path" name History steps; a path symmetry's
             // source is a document path (#17381).
             | "paint.setSymmetry"
