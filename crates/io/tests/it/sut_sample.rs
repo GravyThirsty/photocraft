@@ -20,7 +20,8 @@ fn the_public_sample_imports() {
     let [preset] = r.presets.as_slice() else { panic!("one brush, got {}", r.presets.len()) };
     let b = &preset.brush;
     eprintln!("{:?} in {:?}", preset.name, preset.folder);
-    assert_eq!((b.size, b.opacity, b.flow, b.hardness, b.spacing), (400.0, 0.77, 0.46, 1.0, 0.1));
+    assert_eq!((b.size, b.opacity, b.flow, b.hardness, b.spacing), (400.0, 0.77, 0.46, 1.0, 0.01));
+    // The file's gap is 0.1 %, closer than PhotoCraft spaces marks.
     assert!(b.aliased);
     // Narrowed across to 48 %, so the 122×300 tip lies on its side and the angle turns it back.
     assert_eq!((b.roundness, b.angle), (0.48, 270.0));

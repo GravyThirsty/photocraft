@@ -1,7 +1,7 @@
 //! Clip Studio Paint brushes (`.sut`) → brush presets.
 //!
-//! The format was worked out from one public sample; `clean-room/sut/` holds the record and
-//! `docs/sut-format.md` the summary. A setting without an equivalent, or whose meaning the sample
+//! The format was worked out from public samples; `clean-room/sut/` holds the record and
+//! `docs/sut-format.md` the summary. A setting without an equivalent, or whose meaning the samples
 //! could not settle, is listed in [`SutImport::warnings`] instead of being guessed or dropped
 //! silently.
 
@@ -62,12 +62,17 @@ settings! {
     CompositeMode = "CompositeMode",
     UseTip = "BrushUsePatternImage",
     Tip = "BrushPatternImageArray",
+    TipFlipX = "BrushPatternReverseHorizontal",
+    TipFlipY = "BrushPatternReverseVertical",
     TextureImage = "TextureImage",
     TextureScale = "TextureScale2",
     TextureDensity = "TextureDensity",
     TextureInvert = "TextureReverseDensity",
     TextureEachTip = "TextureForPlot",
     TextureMode = "TextureCompositeMode",
+    TextureBrightness = "TextureBrightness",
+    TextureContrast = "TextureContrast",
+    TextureRotation = "TextureRotate",
     SizeEffector = "BrushSizeEffector",
     OpacityEffector = "BrushOpacityEffector",
     FlowEffector = "BrushFlowEffector",
@@ -77,6 +82,10 @@ settings! {
     RotationSources = "BrushRotationEffector",
     RotationRandom = "BrushRotationRandomScale",
     Spray = "BrushUseSpray",
+    SecondShape = "UseDualBrush",
+    ColorEachTip = "BrushChangePatternColor",
+    ColorEachStroke = "BrushChangeStrokeColor",
+    Darken = "BrushBlendPatternByDarken",
     WaterColor = "BrushUseWaterColor",
     WaterEdge = "BrushUseWaterEdge",
     StartTaper = "BrushUseIn",
@@ -86,13 +95,17 @@ settings! {
 }
 
 /// Settings that are only reported, when they are on.
-const UNSUPPORTED: [(Key, &str); 7] = [
+const UNSUPPORTED: [(Key, &str); 11] = [
     (Key::Spray, "the spraying effect is not imported"),
+    (Key::SecondShape, "the second brush shape is not imported"),
+    (Key::ColorEachTip, "colour changes are not imported"),
+    (Key::ColorEachStroke, "colour changes are not imported"),
+    (Key::Darken, "marks that overlap by the darker one now build up"),
     (Key::WaterColor, "colour mixing is not imported"),
     (Key::WaterEdge, "the watercolour edge is not imported"),
     (Key::StartTaper, "the starting taper is not imported"),
     (Key::EndTaper, "the ending taper is not imported"),
-    (Key::Ribbon, "the ribbon is not imported"),
+    (Key::Ribbon, "a ribbon became separate marks that turn with the line"),
     (Key::Stabilize, "stroke stabilising is not imported"),
 ];
 
@@ -101,12 +114,23 @@ const TILT: i32 = 32;
 const SPEED: i32 = 64;
 const RANDOM: i32 = 128;
 
+/// What turns the tip. The two lowest bits are always set and mean nothing here.
+const TURN_UNUSED: i64 = 3;
+const TURN_LEAN: i64 = 16;
+const TURN_TWIST: i64 = 32;
+const TURN_LINE: i64 = 64;
+const TURN_RANDOM: i64 = 128;
+/// The place of "random" in the list of ways to flip a tip.
+const FLIP_RANDOM: i64 = 2;
+
 /// What drives a setting, from its packed `…Effector` value.
 #[derive(Debug, Default, PartialEq)]
 struct Effector {
     sources: i32,
     /// Percentages for pressure, tilt, speed and random.
     lowest: [i32; 4],
+    /// Tilt can raise a setting above its own value: the percentage for a pen lying flat.
+    highest_tilt: i32,
     /// For pressure and for tilt.
     curves: [Vec<[f32; 2]>; 2],
 }
@@ -115,7 +139,7 @@ impl Effector {
     fn parse(b: &[u8]) -> Option<Self> {
         let word = |i: usize| b.get(i * 4..i * 4 + 4)?.try_into().ok().map(i32::from_be_bytes);
         let mut at = usize::try_from(word(0)?).ok().filter(|h| *h >= 44)?;
-        let mut out = Effector { sources: word(2)?, lowest: [word(3)?, word(4)?, word(5)?, word(6)?], curves: Default::default() };
+        let mut out = Effector { sources: word(2)?, lowest: [word(3)?, word(4)?, word(5)?, word(6)?], highest_tilt: word(10)?, curves: Default::default() };
         for (curve, size) in out.curves.iter_mut().zip([word(8)?, word(9)?]) {
             let end = at.checked_add(usize::try_from(size).ok()?)?;
             let data = b.get(at..end)?;
@@ -327,13 +351,20 @@ impl Mapper {
         let int = |k: Key| row.int(k as usize).unwrap_or(0);
         let percent = |k: Key, default: f32| num(k).map_or(default, |v| (v / 100.0).clamp(0.0, 1.0));
         let d = BrushSettings::default();
+        // Over 100 % the tip is longer than it is wide (or the other way round), at `size` × this.
+        let thickness = num(Key::Thickness).map_or(1.0, |v| (v / 100.0).clamp(0.01, 10.0));
+        let stretched = thickness > 1.0;
+        // A ribbon lays its tips end to end.
+        let ribbon = int(Key::Ribbon) != 0;
+        let automatic_gap = if ribbon { 1.0 } else { d.spacing };
         let mut b = BrushSettings {
-            size: num(Key::Size).map_or(d.size, |v| v.clamp(1.0, MAX_BRUSH_SIZE)),
+            size: (num(Key::Size).map_or(d.size, |v| v.max(1.0)) * thickness.max(1.0)).min(MAX_BRUSH_SIZE),
             hardness: percent(Key::Hardness, d.hardness),
-            spacing: num(Key::Interval).map_or(d.spacing, |v| v.clamp(0.01, 10.0)),
+            // The number belongs to a fixed gap; an automatic one leaves an old number behind.
+            spacing: num(Key::Interval).filter(|_| int(Key::IntervalType) == 0).map_or(automatic_gap, |v| (v / 100.0).clamp(0.01, 10.0)),
             opacity: percent(Key::Opacity, d.opacity),
             flow: percent(Key::Flow, d.flow),
-            roundness: percent(Key::Thickness, 1.0).max(0.01),
+            roundness: if stretched { 1.0 / thickness } else { thickness },
             angle: num(Key::Rotation).unwrap_or(0.0).rem_euclid(360.0),
             // A file without the setting keeps smooth edges.
             aliased: row.int(Key::AntiAlias as usize) == Some(0),
@@ -354,10 +385,19 @@ impl Mapper {
             }
         }
 
-        let thickness = self.dynamic(row, Key::ThicknessEffector, warn);
-        // Roundness narrows a tip from top to bottom. The file can also narrow it across: turn the
-        // tip a quarter clockwise, narrow that, and turn it back.
-        let turned = int(Key::ThicknessVertical) == 0 && (b.roundness < 1.0 || thickness.is_active());
+        let mut roundness = self.dynamic(row, Key::ThicknessEffector, warn);
+        if stretched {
+            warn("a tip stretched past its own shape may have a different size");
+            if roundness.is_active() {
+                warn("the thickness of a stretched tip no longer varies");
+                roundness = Dynamic::default();
+            }
+        }
+        // Roundness narrows a tip from top to bottom. The file can also narrow it across, and
+        // stretching it one way is narrowing it the other: turn the tip a quarter clockwise, narrow
+        // that, and turn it back.
+        let across = (int(Key::ThicknessVertical) == 0) != stretched;
+        let turned = across && (b.roundness < 1.0 || roundness.is_active());
         if turned {
             b.angle = (b.angle + 90.0).rem_euclid(360.0);
         }
@@ -379,13 +419,20 @@ impl Mapper {
             }
         }
 
-        let mut shape = ShapeDynamics { size: self.dynamic(row, Key::SizeEffector, warn), roundness: thickness, ..Default::default() };
-        let sources = int(Key::RotationSources);
-        if sources & i64::from(RANDOM) != 0 {
-            shape.angle.jitter = percent(Key::RotationRandom, 0.0);
+        let mut shape = ShapeDynamics { size: self.dynamic(row, Key::SizeEffector, warn), roundness, ..Default::default() };
+        shape.angle = self.turning(row, warn);
+        if ribbon {
+            // The tip's height runs along the line, where Direction puts its width.
+            b.angle = (b.angle - 90.0).rem_euclid(360.0);
+            shape.angle.control = Control::Direction;
         }
-        if sources & !i64::from(RANDOM) != 0 {
-            warn("the tip's angle no longer follows the pen or the line");
+        if int(Key::UseTip) != 0 {
+            let flips = [int(Key::TipFlipX), int(Key::TipFlipY)];
+            if flips.iter().any(|f| *f != 0 && *f != FLIP_RANDOM) {
+                warn("a flipped tip is not imported");
+            }
+            let [x, y] = flips.map(|f| f == FLIP_RANDOM);
+            (shape.flip_x_jitter, shape.flip_y_jitter) = if turned { (y, x) } else { (x, y) };
         }
         shape.enabled = true;
         shape.enabled = shape.is_active();
@@ -403,6 +450,27 @@ impl Mapper {
             }
         }
         b
+    }
+
+    /// What turns the tip.
+    fn turning(&self, row: &Row, warn: &mut dyn FnMut(&'static str)) -> Dynamic {
+        let sources = row.int(Key::RotationSources as usize).unwrap_or(0);
+        let mut d = Dynamic::default();
+        if sources & TURN_RANDOM != 0 {
+            d.jitter = row.num(Key::RotationRandom as usize).map_or(0.0, |v| (v as f32 / 100.0).clamp(0.0, 1.0));
+        }
+        let mut controls = [(TURN_LINE, Control::Direction), (TURN_TWIST, Control::Rotation), (TURN_LEAN, Control::PenTilt)]
+            .into_iter()
+            .filter(|(bit, _)| sources & bit != 0)
+            .map(|(_, control)| control);
+        if let Some(control) = controls.next() {
+            d.control = control;
+            warn("the tip turns with the pen or the line, but may start from another angle");
+        }
+        if controls.next().is_some() || sources & !(TURN_UNUSED | TURN_LEAN | TURN_TWIST | TURN_LINE | TURN_RANDOM) != 0 {
+            warn("something else that turned the tip is not imported");
+        }
+        d
     }
 
     fn texture(&self, row: &Row, tile: GrayTile, warn: &mut dyn FnMut(&'static str)) -> Texture {
@@ -423,6 +491,9 @@ impl Mapper {
         };
         if near {
             warn("the texture's mode became the nearest one PhotoCraft has");
+        }
+        if [Key::TextureBrightness, Key::TextureContrast, Key::TextureRotation].into_iter().any(|k| num(k).is_some_and(|v| v != 0.0)) {
+            warn("the texture's brightness, contrast and rotation are not imported");
         }
         warn("the texture uses the file's reduced-size image, so its scale may differ");
         Texture {
@@ -474,11 +545,21 @@ fn dynamic(e: &Effector, warn: &mut dyn FnMut(&'static str)) -> Dynamic {
         None
     };
     if let Some((control, minimum, curve)) = control {
-        // A response never falls: turned into a flat one, this would paint the wrong way round.
-        if curve.is_sorted_by(|a, b| a[1] <= b[1]) {
-            d = Dynamic { control, minimum, curve: if curve.is_empty() { ResponseCurve::LINEAR } else { ResponseCurve::new(curve) }, ..d };
-        } else {
+        // A response never falls, so a small dip is levelled out; one that ends lower than it starts
+        // would become flat and is left out.
+        let rises = curve.is_sorted_by(|a, b| a[1] <= b[1]);
+        let falls = !rises && curve.first().zip(curve.last()).is_none_or(|(a, b)| a[1] >= b[1]);
+        // Tilt runs from a pen lying flat to an upright one, which paints the set value.
+        let grows = control == Control::PenTilt && (e.highest_tilt > 100 || falls);
+        if grows {
+            warn("a setting that grows as the pen tilts no longer follows the pen");
+        } else if falls {
             warn("a setting that falls as the pen presses harder no longer follows the pen");
+        } else {
+            if !rises {
+                warn("a dip in a pen curve was levelled out");
+            }
+            d = Dynamic { control, minimum, curve: if curve.is_empty() { ResponseCurve::LINEAR } else { ResponseCurve::new(curve) }, ..d };
         }
     }
     if e.sources & RANDOM != 0 {

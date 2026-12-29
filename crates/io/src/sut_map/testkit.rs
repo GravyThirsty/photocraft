@@ -135,8 +135,13 @@ pub fn database(tables: &[Table]) -> Vec<u8> {
 /// Packed settings: the sources, the lowest percentages for pressure, tilt, speed and random, and
 /// the pressure and tilt curves (empty for none).
 pub fn effector(sources: i32, lowest: [i32; 4], curves: [&[[f64; 2]]; 2]) -> Value {
+    effector_up_to(100, sources, lowest, curves)
+}
+
+/// The same with the highest percentage tilt gives.
+pub fn effector_up_to(highest_tilt: i32, sources: i32, lowest: [i32; 4], curves: [&[[f64; 2]]; 2]) -> Value {
     let size = |c: &[[f64; 2]]| if c.is_empty() { 0 } else { 12 + 16 * c.len() as i32 };
-    let words = [44, 496, sources, lowest[0], lowest[1], lowest[2], lowest[3], 0, size(curves[0]), size(curves[1]), 100];
+    let words = [44, 496, sources, lowest[0], lowest[1], lowest[2], lowest[3], 0, size(curves[0]), size(curves[1]), highest_tilt];
     let mut out: Vec<u8> = words.iter().flat_map(|w: &i32| w.to_be_bytes()).collect();
     for c in curves.iter().filter(|c| !c.is_empty()) {
         out.extend([12, c.len() as i32, 16].iter().flat_map(|w| w.to_be_bytes()));

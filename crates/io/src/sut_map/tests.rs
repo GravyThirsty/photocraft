@@ -1,6 +1,6 @@
 use photocraft_raster::Interrupt;
 
-use super::testkit::{Brush, archive, archive_of, database, effector, references, sut};
+use super::testkit::{Brush, archive, archive_of, database, effector, effector_up_to, references, sut};
 use super::*;
 
 const RISING: [[f64; 2]; 3] = [[0.0, 0.0], [0.5, 0.2], [1.0, 1.0]];
@@ -28,7 +28,7 @@ fn plain_settings_become_brush_settings() {
             ("Opacity", Value::Int(80)),
             ("BrushFlow", Value::Int(30)),
             ("BrushHardness", Value::Int(60)),
-            ("BrushInterval", Value::Real(0.15)),
+            ("BrushInterval", Value::Real(15.0)),
             ("BrushRotation", Value::Real(-30.0)),
             ("AntiAlias", Value::Int(2)),
         ],
@@ -86,17 +86,111 @@ fn what_cannot_be_kept_is_reported() {
             ("BrushOpacityEffector", effector(16, [0; 4], [&[[0.0, 1.0], [1.0, 0.2]], &[]])),
             ("BrushIntervalEffector", effector(64, [0; 4], [&[], &[]])),
             ("BrushFlowEffector", Value::Blob(vec![1, 2, 3])),
-            ("BrushRotationEffector", Value::Int(1)),
+            ("BrushRotationEffector", Value::Int(3 | 256)),
             ("CompositeMode", Value::Int(2)),
             ("BrushUseSpray", Value::Int(1)),
+            ("UseDualBrush", Value::Int(1)),
+            ("BrushChangeStrokeColor", Value::Int(1)),
         ],
         &[],
     );
     assert_eq!(b.shape_dynamics.size.control, Control::PenPressure);
     assert!(!b.transfer.enabled);
-    for what in ["speed", "pressure only", "presses harder", "gap", "could not be read", "angle", "blending mode", "spraying"] {
+    for what in [
+        "speed",
+        "pressure only",
+        "presses harder",
+        "gap",
+        "could not be read",
+        "turned the tip",
+        "blending mode",
+        "spraying",
+        "second brush",
+        "colour changes",
+    ] {
         assert!(mentions(&warnings, what), "{what}: {warnings:?}");
     }
+}
+
+#[test]
+fn a_gap_is_a_percentage_and_an_automatic_one_has_no_number() {
+    let gap = |kind, v| one(vec![("BrushInterval", Value::Real(v)), ("BrushAutoIntervalType", Value::Int(kind))], &[]);
+    assert_eq!((gap(0, 129.0).0.spacing, gap(0, 0.1).0.spacing), (1.29, 0.01));
+    for kind in 1..=3 {
+        let (b, warnings) = gap(kind, 79.4);
+        assert_eq!(b.spacing, BrushSettings::default().spacing);
+        assert!(mentions(&warnings, "automatic gap"));
+    }
+}
+
+#[test]
+fn a_pressure_curve_with_a_dip_still_follows_the_pen() {
+    let (b, warnings) = one(vec![("BrushSizeEffector", effector(16, [30, 0, 0, 0], [&[[0.0, 0.2], [0.5, 0.1], [1.0, 0.8]], &[]]))], &[]);
+    let size = b.shape_dynamics.size;
+    assert_eq!((size.control, size.minimum), (Control::PenPressure, 0.3));
+    assert_eq!(size.curve.points(), [[0.0, 0.2], [0.5, 0.2], [1.0, 0.8]]);
+    assert!(mentions(&warnings, "dip") && !mentions(&warnings, "presses harder"), "{warnings:?}");
+}
+
+/// An upright pen, and a mouse, paint the size the brush is set to.
+#[test]
+fn growing_with_tilt_leaves_the_set_size() {
+    let falling: [[f64; 2]; 2] = [[0.0, 1.0], [1.0, 0.0]];
+    for packed in [effector_up_to(225, 32, [0, 100, 0, 0], [&[], &falling]), effector(32, [0, 40, 0, 0], [&[], &falling])] {
+        let (b, warnings) = one(vec![("BrushSize", Value::Int(50)), ("BrushSizeEffector", packed)], &[]);
+        assert_eq!((b.size, b.shape_dynamics.enabled), (50.0, false));
+        assert!(mentions(&warnings, "pen tilts"), "{warnings:?}");
+    }
+}
+
+#[test]
+fn the_tip_turns_with_the_line_or_the_pen() {
+    let turn = |sources| one(vec![("BrushRotationEffector", Value::Int(sources)), ("BrushRotationRandomScale", Value::Int(25))], &[]);
+    let (still, warnings) = turn(3);
+    assert!(!still.shape_dynamics.enabled && warnings.is_empty(), "{warnings:?}");
+    for (source, control) in [(64, Control::Direction), (32, Control::Rotation), (16, Control::PenTilt)] {
+        let (b, warnings) = turn(3 | source);
+        assert_eq!((b.shape_dynamics.enabled, b.shape_dynamics.angle), (true, Dynamic::controlled(control)));
+        assert!(mentions(&warnings, "another angle"));
+    }
+    assert_eq!(turn(3 | 64 | 128).0.shape_dynamics.angle, Dynamic { jitter: 0.25, ..Dynamic::controlled(Control::Direction) });
+}
+
+#[test]
+fn a_ribbon_lays_its_tips_along_the_line() {
+    let (b, warnings) = one(vec![("BrushRibbon", Value::Int(1)), ("BrushAutoIntervalType", Value::Int(2)), ("BrushRotation", Value::Real(190.0))], &[]);
+    assert_eq!((b.spacing, b.angle, b.shape_dynamics.angle), (1.0, 100.0, Dynamic::controlled(Control::Direction)));
+    assert!(mentions(&warnings, "ribbon"));
+}
+
+#[test]
+fn a_random_flip_is_kept_on_the_side_it_flips() {
+    let flips = |thickness| {
+        let settings = vec![
+            ("BrushUsePatternImage", Value::Int(1)),
+            ("BrushPatternImageArray", references(&["a"])),
+            ("BrushPatternReverseHorizontal", Value::Int(2)),
+            ("BrushThickness", Value::Int(thickness)),
+        ];
+        let shape = one(settings, &[("a", archive(3, 2, &[10, 20, 30, 40, 50, 60]))]).0.shape_dynamics;
+        (shape.enabled, shape.flip_x_jitter, shape.flip_y_jitter)
+    };
+    assert_eq!(flips(100), (true, true, false));
+    // Narrowed across, the tip is stored a quarter turn round and its left and right are up and down.
+    assert_eq!(flips(50), (true, false, true));
+}
+
+/// Twice as tall is half as wide at twice the size.
+#[test]
+fn a_thickness_over_100_stretches_the_tip() {
+    let tip = |vertical| {
+        let settings = vec![("BrushSize", Value::Int(40)), ("BrushThickness", Value::Int(200)), ("BrushVerticalThicknes", Value::Int(vertical))];
+        let (b, warnings) = one(settings, &[]);
+        assert!(mentions(&warnings, "stretched"), "{warnings:?}");
+        (b.size, b.roundness, b.angle)
+    };
+    assert_eq!(tip(1), (80.0, 0.5, 90.0));
+    assert_eq!(tip(0), (80.0, 0.5, 0.0));
 }
 
 #[test]
