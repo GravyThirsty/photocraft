@@ -1039,6 +1039,26 @@ fn beep_when_done(app: &PhotocraftApp, e: &JobEvent, cancelled_batch: bool) {
     }
 }
 
+fn imports_brushes(command: &str) -> bool {
+    matches!(command, "brush.presets.importAbr" | "brush.presets.importSut")
+}
+
+/// Reports a finished brush import and shows its brushes.
+fn brushes_landed(app: &mut PhotocraftApp, v: &Value) {
+    app.brush_import_landed(v);
+    let n = v.get("count").and_then(Value::as_u64).unwrap_or(0);
+    let group = v.get("group").and_then(Value::as_str).unwrap_or_default();
+    let imported = crate::i18n::fmt(
+        &crate::i18n::trn(crate::i18n::current(), n, "Imported {n} brush from {group}", "Imported {n} brushes from {group}"),
+        &[("group", group)],
+    );
+    app.ui.status = imported.clone();
+    app.ui.status_error = false;
+    crate::notices::io_result_warnings(app, v, &imported);
+    // The import's result is in the Brushes panel.
+    let _ = crate::panels::panel_docking::show_panel(app, "brushes", Some(true));
+}
+
 /// Handles one finished job: optional completion beep, waiting control replies, and the
 /// command-specific open, save, transform and recovery paths.
 fn on_event(app: &mut PhotocraftApp, ctx: &egui::Context, e: JobEvent) {
@@ -1148,19 +1168,8 @@ fn on_event(app: &mut PhotocraftApp, ctx: &egui::Context, e: JobEvent) {
             app.ui.status = e.label;
             app.ui.status_error = false;
         }
-        JobOutcome::Done(v) if e.command == "brush.presets.importAbr" => {
-            app.brush_import_landed(&v);
-            let n = v.get("count").and_then(Value::as_u64).unwrap_or(0);
-            let group = v.get("group").and_then(Value::as_str).unwrap_or_default();
-            let imported = crate::i18n::fmt(
-                &crate::i18n::trn(crate::i18n::current(), n, "Imported {n} brush from {group}", "Imported {n} brushes from {group}"),
-                &[("group", group)],
-            );
-            app.ui.status = imported.clone();
-            app.ui.status_error = false;
-            crate::notices::io_result_warnings(app, &v, &imported);
-            // The import's result is in the Brushes panel.
-            let _ = crate::panels::panel_docking::show_panel(app, "brushes", Some(true));
+        JobOutcome::Done(v) if imports_brushes(&e.command) => {
+            brushes_landed(app, &v);
         }
         JobOutcome::Done(ref result) if matches!(e.command.as_str(), "file.print" | "file.printOneCopy") => {
             app.sync_views();

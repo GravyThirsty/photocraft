@@ -1,0 +1,51 @@
+# SUT implementation notes
+
+How PhotoCraft reads Clip Studio Paint brush files (`.sut`). There is no public specification: the layout was worked out from one public CC0 file and the published SQLite format. The record of that work, with what stays unsettled, is in [clean-room/sut](../crates/io/clean-room/sut/). PhotoCraft reads these files and does not write them.
+
+## File layout
+
+A `.sut` file is an SQLite 3 database.
+
+| Table | Read for |
+| --- | --- |
+| `Node` | Brush and folder names. A node names its first child and its next sibling by 16-byte ID, and its brush by `NodeVariantID`. |
+| `Variant` | One row of settings per brush, found by `VariantID`. |
+| `MaterialFile` | Tip and texture images, found by `OriginalPath`. `FileData` is a tar archive, of which only `thumbnail/thumbnail.png` is read. |
+
+`…Effector` columns say what a setting follows. They hold big-endian 32-bit integers: the header size (44), a field that is not read, the sources (16 pressure, 32 tilt, 64 speed, 128 random), the lowest percentage for each source, another unread field, the byte lengths of the pressure and tilt curves, and a last unread field. A curve is 12, a point count and 16, then pairs of 64-bit floats.
+
+## Mapping into PhotoCraft
+
+[sut_map.rs](../crates/io/src/sut_map.rs) maps each brush to a `BrushPreset`. A missing column keeps PhotoCraft's default.
+
+| File | Brush |
+| --- | --- |
+| Size, hardness, opacity, flow, gap, rotation, anti-aliasing | The setting of the same meaning |
+| Thickness | Roundness. Roundness only narrows a tip from top to bottom, so a tip narrowed across is stored a quarter turn round and its angle turns it back. |
+| Size, thickness, opacity and flow following the pen | Shape Dynamics and Transfer: pressure or tilt with its lowest value and curve; random becomes jitter |
+| Random rotation | Angle jitter |
+| First tip image | Sampled tip; dark, opaque pixels paint |
+| Texture image, scale, density, inversion, mode, per-mark | Texture |
+
+Everything else is reported in the result's `warnings`: spraying, colour mixing, watercolour edges, tapers, ribbons, stabilising, blending modes, pen speed, curves that fall as the pressure rises, and texture modes with only a near equivalent. Tips and textures come from the reduced-size images in the file, because the full-size ones are in a form that is not documented and that the importer leaves alone.
+
+## Limits
+
+| Layer | Limit |
+| --- | --- |
+| Engine command (`MAX_FILE_BYTES`) | 512 MiB file |
+| Database reader | 20,000 rows and 2,000 columns a table; the values read never exceed the size of the file |
+| Images | 2,500 px an edge for tips, 1,024 px for textures, 64 million pixels decoded a file |
+| Folders | 16 levels |
+
+A damaged file gives an error or a brush with default settings, never a crash.
+
+## Tests
+
+```sh
+cargo test -p photocraft-io --lib sut_map
+cargo test -p photocraft-engine --test it -- sut_import
+SUT_SAMPLE=<file> cargo test -p photocraft-io --test it -- sut_sample::
+```
+
+The tests build their files with `sut_map::testkit`. The public sample is pinned by hash in [sut_sample.rs](../crates/io/tests/it/sut_sample.rs) and is not bundled.

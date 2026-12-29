@@ -1407,7 +1407,9 @@ dependencies = [
  "craft-quit",
  "craft-review",
  "craft-settings",
+ "craft-sqlite",
  "craft-table",
+ "craft-tar",
  "craft-text",
  "craft-texture",
  "craft-theme",
@@ -2566,6 +2568,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "craft-sqlite"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=a7a019e1a4b923a2cd3d75f367214e3d56f92c6f#a7a019e1a4b923a2cd3d75f367214e3d56f92c6f"
+
+[[package]]
 name = "craft-stream-codecs"
 version = "0.1.0"
 source = "git+https://github.com/storytold/craft-libs?rev=a7a019e1a4b923a2cd3d75f367214e3d56f92c6f#a7a019e1a4b923a2cd3d75f367214e3d56f92c6f"
@@ -2628,6 +2635,11 @@ dependencies = [
  "wintab-sys",
  "x11rb",
 ]
+
+[[package]]
+name = "craft-tar"
+version = "0.1.0"
+source = "git+https://github.com/storytold/craft-libs?rev=a7a019e1a4b923a2cd3d75f367214e3d56f92c6f#a7a019e1a4b923a2cd3d75f367214e3d56f92c6f"
 
 [[package]]
 name = "craft-testkit"

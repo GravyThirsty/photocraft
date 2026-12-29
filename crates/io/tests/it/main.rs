@@ -98,6 +98,7 @@ mod smart_contents_identity;
 mod smart_corpus;
 mod source_images;
 mod streaming_exr;
+mod sut_sample;
 mod svg;
 mod text_corpus;
 mod text_styles;

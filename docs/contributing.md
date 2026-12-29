@@ -38,6 +38,7 @@
 | `docs/contributing.md` | Rules: clean-room, tests, layering, style, commits; the "add a command" checklist |
 | `docs/control-protocol.md` | JSON control channel: how agents drive and screenshot the running app |
 | [docs/abr-format.md](abr-format.md) | ABR brush file layout, preset mapping, export limits and regression tests |
+| [docs/sut-format.md](sut-format.md) | Clip Studio Paint brush file layout, preset mapping, limits and tests |
 | `docs/ui-design.md` | Design tokens, themes, widgets, and how to match Photoshop's look |
 | `ROADMAP.md` | One-page summary: stage, the two parity numbers, every dimension, languages, what's next |
 | `docs/target-app-parity.md` | The authoritative parity assessment against Photoshop 2026: numbers, weights, evidence, hours |

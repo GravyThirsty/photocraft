@@ -318,6 +318,7 @@ impl PhotocraftApp {
                 | "tools.lastBrush"
                 | "brush.presets.setCurrent"
                 | "brush.presets.importAbr"
+                | "brush.presets.importSut"
                 | "brush.presets.importImage"
                 | "brush.defineFromSelection"
                 | "edit.defineBrushPreset"

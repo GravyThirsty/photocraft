@@ -402,6 +402,7 @@ brush.presets.deleteGroup
 paint.magicEraser
 paint.backgroundEraser
 brush.presets.importAbr
+brush.presets.importSut
 brush.presets.importImage
 brush.presets.exportAbr
 gradient.presets.importGrd

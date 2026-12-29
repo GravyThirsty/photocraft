@@ -4,6 +4,7 @@
 //!   library as one group named after the file, with the file's own folders nested inside it
 //!   as Photoshop does (Brushes panel › Import Brushes…, Preset Manager). Parsing lives in
 //!   `photocraft-psd` (`abr`), the mapping onto [`BrushSettings`] in `photocraft-io` (`abr_map`).
+//! - `brush.presets.importSut` does the same for a Clip Studio Paint brush file (`sut_map`).
 //! - `brush.presets.importImage` turns an image file (anything File › Open reads: PNG, JPEG,
 //!   TIFF, PSD…) into a sampled-tip brush preset, as Edit › Define Brush Preset does with a
 //!   selection: dark pixels paint, white and transparent ones don't (TOOL-213-12).
@@ -119,8 +120,36 @@ impl UniqueNames {
     }
 }
 
+/// The brushes read from a file, whatever its format.
+struct ReadBrushes {
+    presets: Vec<photocraft_paint::BrushPreset>,
+    warnings: Vec<String>,
+    /// The `.abr` file's version.
+    version: Option<u16>,
+}
+
 fn import_abr(s: &mut Session, p: &Value) -> Result<Value> {
-    let cmd = "brush.presets.importAbr";
+    import_brushes(s, p, "brush.presets.importAbr", ".abr file", MAX_ABR_FILE_BYTES, |bytes, group, ctl| {
+        let imp = photocraft_io::abr_map::read_abr_with(bytes, group, ctl)?;
+        Ok(ReadBrushes { presets: imp.presets, warnings: imp.warnings, version: Some(imp.version) })
+    })
+}
+
+fn import_sut(s: &mut Session, p: &Value) -> Result<Value> {
+    import_brushes(s, p, "brush.presets.importSut", ".sut file", MAX_FILE_BYTES, |bytes, group, ctl| {
+        let imp = photocraft_io::sut_map::read_sut_with(bytes, group, ctl)?;
+        Ok(ReadBrushes { presets: imp.presets, warnings: imp.warnings, version: None })
+    })
+}
+
+fn import_brushes(
+    s: &mut Session,
+    p: &Value,
+    cmd: &'static str,
+    what: &'static str,
+    max_bytes: u64,
+    read: fn(&[u8], &str, &photocraft_raster::Interrupt) -> std::result::Result<ReadBrushes, String>,
+) -> Result<Value> {
     let label = "Import Brushes";
     // A background job when started with `Session::start` (#210): reading and decoding the
     // file run on a worker, cancellable before each brush; the library changes on apply.
@@ -134,7 +163,7 @@ fn import_abr(s: &mut Session, p: &Value) -> Result<Value> {
         move |ctx| {
             ctx.progress(0.0, "Importing brushes");
             let p = &params;
-            let (bytes, stem) = file_bytes_limited(p, cmd, ".abr file", MAX_ABR_FILE_BYTES)?;
+            let (bytes, stem) = file_bytes_limited(p, cmd, what, max_bytes)?;
             let group = match p.get("group") {
                 Some(v) => v.as_str().map(str::trim).filter(|g| !g.is_empty()).ok_or_else(|| bad(cmd, "`group` must be a non-empty string"))?.to_string(),
                 None if !stem.trim().is_empty() => stem.trim().to_owned(),
@@ -142,11 +171,11 @@ fn import_abr(s: &mut Session, p: &Value) -> Result<Value> {
             };
             ctx.check()?;
             let imp = ctx
-                .stage(0.05, 1.0, "Importing brushes", |ctl| photocraft_io::abr_map::read_abr_with(&bytes, &group, ctl))
+                .stage(0.05, 1.0, "Importing brushes", |ctl| read(&bytes, &group, ctl))
                 .map_err(|e| if ctx.cancelled() { EngineError::Cancelled } else { bad(cmd, e) })?;
             Ok((group, imp))
         },
-        move |s, (group, imp)| add_abr_presets(s, &params_apply, group, imp),
+        move |s, (group, imp)| add_presets(s, cmd, &params_apply, group, imp),
     )
 }
 
@@ -174,7 +203,7 @@ fn free_group(name: &str, max_bytes: usize, max_chars: usize, parens: bool, take
         .unwrap_or_else(|| name.to_string())
 }
 
-fn add_abr_presets(s: &mut Session, p: &Value, group: String, imp: photocraft_io::abr_map::AbrImport) -> Result<Value> {
+fn add_presets(s: &mut Session, cmd: &str, p: &Value, group: String, imp: ReadBrushes) -> Result<Value> {
     let max_bytes = photocraft_io::abr_map::MAX_GROUP_NAME_BYTES;
     let max_chars = super::brush_preset_cmds::MAX_NAME;
     // A file whose name matches a group already in the library becomes a new group beside it, as
@@ -188,7 +217,7 @@ fn add_abr_presets(s: &mut Session, p: &Value, group: String, imp: photocraft_io
             // Opacity takes 1-100 %, as `tools.setBrush` floors it: a preset saved at 0 % would show
             // 1 % but paint nothing (#11812).
             b.opacity = b.opacity.max(0.01);
-            s.load_brush_tips(&mut b).map_err(|e| bad("brush.presets.importAbr", e))?;
+            s.load_brush_tips(&mut b).map_err(|e| bad(cmd, e))?;
             Some(b)
         }
         _ => None,
@@ -198,7 +227,7 @@ fn add_abr_presets(s: &mut Session, p: &Value, group: String, imp: photocraft_io
         // A legacy or renamed group can be longer than the ABR import cap. Do not delete another
         // group that happens to match its shortened destination, or mix the two on import.
         if bounded != group.as_str() && s.tools.presets.iter().any(|x| x.group == bounded) {
-            return Err(bad("brush.presets.importAbr", "the replacement group name is too long and its shortened name is already in use"));
+            return Err(bad(cmd, "the replacement group name is too long and its shortened name is already in use"));
         }
         crate::brush_preset_cmds::preserve_selection(s, |s| {
             std::sync::Arc::make_mut(&mut *s.tools.presets).retain(|x| x.builtin || x.group != group);
@@ -235,7 +264,11 @@ fn add_abr_presets(s: &mut Session, p: &Value, group: String, imp: photocraft_io
     let folders: std::collections::BTreeSet<&[String]> =
         s.tools.presets.iter().filter(|x| !x.builtin && x.group == group).flat_map(|x| (1..=x.folder.len()).filter_map(|d| x.folder.get(..d))).collect();
     let folders = folders.len();
-    Ok(json!({ "group": group, "imported": names, "count": names.len(), "folders": folders, "version": imp.version, "warnings": imp.warnings }))
+    let mut out = json!({ "group": group, "imported": names, "count": names.len(), "folders": folders, "warnings": imp.warnings });
+    if let Some(version) = imp.version {
+        out["version"] = json!(version);
+    }
+    Ok(out)
 }
 
 const EXPORT_ABR: &str = "brush.presets.exportAbr";
@@ -404,6 +437,16 @@ pub fn specs() -> Vec<CommandSpec> {
             params: r##"{"path":".abr file"?,"data":base64 bytes?,"group":string?=file name,"replace":bool=false (first delete the non-built-in presets of a group of the same name; false imports beside it as <group> 2),"select":bool=false (make the first imported preset current)} → {group, imported, count, folders (nested folders kept from the file), version, warnings}"##,
             enabled: always,
             run: import_abr,
+            journal: true,
+        },
+        CommandSpec {
+            id: "brush.presets.importSut",
+            label: "Import Clip Studio Paint Brushes…",
+            menu: &[],
+            shortcut: None,
+            params: r##"{"path":".sut file"?,"data":base64 bytes?,"group":string?=file name,"replace":bool=false (first delete the non-built-in presets of a group of the same name; false imports beside it as <group> 2),"select":bool=false (make the first imported preset current)} → {group, imported, count, folders (nested folders kept from the file), warnings (settings that could not be kept)}"##,
+            enabled: always,
+            run: import_sut,
             journal: true,
         },
         CommandSpec {

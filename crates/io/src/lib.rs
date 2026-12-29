@@ -87,6 +87,7 @@ pub mod renderer;
 pub use renderer::{BandRenderer, CpuRenderer, RenderBand, RenderError};
 pub mod slices_map;
 pub mod smart_map;
+pub mod sut_map;
 pub mod svg;
 mod text_import;
 pub mod text_styles_map;

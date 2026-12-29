@@ -46,7 +46,7 @@ pub fn read_abr(bytes: &[u8], group: &str) -> Result<AbrImport, String> {
 }
 
 /// Truncate `group` to at most [`MAX_GROUP_NAME_BYTES`] bytes on a UTF-8 character boundary.
-fn bound_group_name(group: &str) -> &str {
+pub(crate) fn bound_group_name(group: &str) -> &str {
     if group.len() <= MAX_GROUP_NAME_BYTES {
         return group;
     }
@@ -664,7 +664,7 @@ impl Mapper<'_> {
 }
 
 /// Box-downsample a `w × h` plane so neither side exceeds `max`.
-fn fit(w: u32, h: u32, v: Vec<f32>, max: u32) -> (u32, u32, Vec<f32>) {
+pub(crate) fn fit(w: u32, h: u32, v: Vec<f32>, max: u32) -> (u32, u32, Vec<f32>) {
     if w <= max && h <= max {
         return (w, h, v);
     }

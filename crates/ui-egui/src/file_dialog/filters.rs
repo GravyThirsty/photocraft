@@ -7,14 +7,14 @@ use craft::host::PickRequest;
 use photocraft_color::{ColorMode, SampleType};
 
 /// Everything File › Open reads: PhotoCraft, Photoshop, OpenRaster, Krita and Affinity documents, PDFs, flat images,
-/// EPS, and Photoshop brushes (.abr), gradients (.grd), layer styles (.asl), patterns (.pat), swatches (.aco, .act, .ase) and
+/// EPS, Clip Studio Paint brushes (.sut), and Photoshop brushes (.abr), gradients (.grd), layer styles (.asl), patterns (.pat), swatches (.aco, .act, .ase) and
 /// keyboard shortcut sets (.kys), which go to the preset libraries and Edit › Keyboard Shortcuts.
 pub(super) const OPEN_EXTS: &[&str] = &[
     "pcraft", "pdn", "ora", "xcf", "xcfgz", "gz", "kra", "krz", "psd", "psb", "psdt", "png", "jpg", "jpeg", "tif", "tiff", "tx", "webp", "gif", "bmp", "dib",
     "tga", "ico", "qoi", "exr", "hdr", "pbm", "pgm", "ppm", "pnm", "pam", "pfm", "pcx", "dds", "xpm", "fits", "fit", "fts", "dpx", "cin", "dcm", "dicom",
-    "dc3", "iff", "lbm", "ilbm", "heic", "heif", "hif", "dng", "cr2", "cr3", "nef", "nrw", "arw", "pef", "orf", "rw2", "raf", "abr", "grd", "asl", "svg",
-    "svgz", "aco", "act", "ase", "kys", "af", "afdesign", "afphoto", "afpub", "raw", "eps", "apng", "jpe", "jfif", "icb", "vda", "vst", "sr2", "3fr", "fff",
-    "pat", "jp2", "j2k", "j2c", "jpf", "jpx", "jls", "pdf",
+    "dc3", "iff", "lbm", "ilbm", "heic", "heif", "hif", "dng", "cr2", "cr3", "nef", "nrw", "arw", "pef", "orf", "rw2", "raf", "abr", "sut", "grd", "asl",
+    "svg", "svgz", "aco", "act", "ase", "kys", "af", "afdesign", "afphoto", "afpub", "raw", "eps", "apng", "jpe", "jfif", "icb", "vda", "vst", "sr2", "3fr",
+    "fff", "pat", "jp2", "j2k", "j2c", "jpf", "jpx", "jls", "pdf",
 ];
 const SVG_EXTS: &[&str] = &["svg", "svgz"];
 
@@ -63,7 +63,7 @@ pub(super) const OPEN_FILTERS: &[(&str, &[&str])] = &[
     ("TX Texture", &["tx"]),
     ("WebP", &["webp"]),
     ("XPM", &["xpm"]),
-    ("Brushes", &["abr"]),
+    ("Brushes", &["abr", "sut"]),
     ("Gradients", &["grd"]),
     ("Styles", &["asl"]),
     ("Patterns", &["pat"]),

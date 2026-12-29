@@ -1,6 +1,7 @@
 //! Preset files opened like documents (File › Open, drag-and-drop, the Brushes panel's
 //! Import Brushes…, the Preset Manager's Load…): Photoshop brushes (`.abr`) go to the brush
-//! library through `brush.presets.importAbr`, gradients (`.grd`) to the Gradients panel through
+//! library through `brush.presets.importAbr`, Clip Studio Paint brushes (`.sut`) through
+//! `brush.presets.importSut`, gradients (`.grd`) to the Gradients panel through
 //! `gradient.presets.importGrd`, layer styles (`.asl`) to the Styles panel through
 //! `style.presets.importAsl`, swatches (`.aco`, `.act`, `.ase`) to the Swatches panel through
 //! `swatches.import`, patterns (`.pat`) to the Patterns panel through `pattern.import`, keyboard
@@ -17,7 +18,7 @@ use crate::panel_docking::show_panel;
 /// the Swatches panel through [`crate::swatches_ui::import_bytes`]).
 /// `.psp` is Photoshop's live `Keyboard Shortcuts.psp` (the same XML as a `.kys`); other `.psp`
 /// settings files are refused with a clear message.
-pub const PRESET_EXTS: &[&str] = &["abr", "grd", "asl", "pat", "aco", "act", "ase", "kys", "psp"];
+pub const PRESET_EXTS: &[&str] = &["abr", "sut", "grd", "asl", "pat", "aco", "act", "ase", "kys", "psp"];
 
 fn ext(name: &str) -> String {
     std::path::Path::new(name).extension().map(|e| e.to_string_lossy().to_ascii_lowercase()).unwrap_or_default()
@@ -28,13 +29,13 @@ pub fn is_preset_file(name: &str) -> bool {
     PRESET_EXTS.contains(&ext(name).as_str())
 }
 
-/// Image files Import Brushes… offers besides `.abr`: each becomes a sampled brush tip.
+/// Image files Import Brushes… offers besides `.abr` and `.sut`: each becomes a sampled brush tip.
 pub const BRUSH_IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "tif", "tiff", "psd", "psb", "bmp", "gif", "webp", "tga"];
 
-/// Brushes panel / brush preset picker › Import Brushes…: an `.abr` joins the brush library as a
+/// Brushes panel / brush preset picker › Import Brushes…: an `.abr` or `.sut` joins the brush library as a
 /// group (as File › Open does), an image file becomes a new brush preset with that image as its tip.
 pub fn import_brushes(app: &mut PhotocraftApp) -> Result<Value, String> {
-    let exts: Vec<&str> = std::iter::once("abr").chain(BRUSH_IMAGE_EXTS.iter().copied()).collect();
+    let exts: Vec<&str> = ["abr", "sut"].iter().chain(BRUSH_IMAGE_EXTS).copied().collect();
     app.pick_file_filtered_with_path(&exts, |app, file| match file {
         crate::file_dialog::PickedFile::Path(path) if ext(&path) == "abr" => {
             open_path(app, &path).ok_or_else(|| tl!("Choose a brush file (.abr).").to_string())??;
@@ -97,6 +98,7 @@ fn source(name: &str, bytes: &[u8]) -> Value {
 pub fn open(app: &mut PhotocraftApp, name: &str, bytes: &[u8]) -> Option<Result<(), String>> {
     let (cmd, what) = match ext(name).as_str() {
         "abr" => ("brush.presets.importAbr", "brushes"),
+        "sut" => ("brush.presets.importSut", "brushes"),
         "grd" => ("gradient.presets.importGrd", "gradients"),
         "asl" => ("style.presets.importAsl", "styles"),
         "pat" => ("pattern.import", "patterns"),
@@ -468,6 +470,28 @@ mod tests {
         let TipShape::Sampled(tip) = &*app.session.tools.brush.tip else { panic!("sampled tip expected") };
         assert_eq!((tip.width, tip.height), (3, 8));
         assert!(is_shown(&app, "brushes"), "the Brushes tab shows the new brush");
+    }
+
+    /// Import Brushes… offers `.sut` files: the brush joins the library and becomes current, and a
+    /// notice lists what could not be kept.
+    #[test]
+    fn import_brushes_takes_a_sut_file() {
+        use photocraft_io::sut_map::{
+            Value,
+            testkit::{Brush, sut},
+        };
+        let bytes = sut(&[Brush { name: "Inker", folder: "", settings: vec![("BrushSize", Value::Real(12.0)), ("BrushUseSpray", Value::Int(1))] }], &[]);
+        let files = Arc::new(ScriptedFiles::answering([Picked::Contents(vec![("Comic.sut".into(), bytes)])]));
+        let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), crate::Services { files: Some(files.clone()), ..Default::default() });
+        import_brushes(&mut app).unwrap();
+        app.poll_file_dialog();
+        assert!(files.requests()[0].filters[0].extensions.iter().any(|x| x == "sut"));
+        assert_eq!(app.ui.status, "Imported 1 brush from Comic: the spraying effect is not imported");
+        assert!(app.session.tools.presets.iter().any(|p| p.group == "Comic" && p.name == "Inker"));
+        assert_eq!((app.session.tools.current_preset.as_deref(), app.session.tools.brush.size), (Some("Inker"), 12.0));
+        let notice = app.ui.notices.last().expect("the spraying effect is reported");
+        assert!(notice.lines.iter().any(|l| l.contains("spraying")), "{:?}", notice.lines);
+        assert!(is_shown(&app, "brushes"));
     }
 
     /// Importing an `.abr` with unsupported bristle/erodible/airbrush tips posts a visible notice

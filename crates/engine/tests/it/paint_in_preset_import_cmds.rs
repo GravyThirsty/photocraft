@@ -56,6 +56,34 @@ fn import_adds_a_group_and_paints() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
+/// A `.sut` file joins the library like an `.abr` does, says what it could not keep, and paints.
+#[test]
+fn sut_import_adds_a_group_and_paints() {
+    use photocraft_io::sut_map::{
+        Value,
+        testkit::{Brush, effector, sut},
+    };
+    let settings = vec![("BrushSize", Value::Real(12.0)), ("BrushSizeEffector", effector(16, [30, 0, 0, 0], [&[], &[]])), ("BrushUseSpray", Value::Int(1))];
+    let bytes = sut(&[Brush { name: "Inker", folder: "Line", settings }], &[]);
+    let data = photocraft_paint::tile::b64_encode(&bytes);
+    let mut s = Session::new();
+    let before = s.tools.presets.len();
+    let r = s.execute("brush.presets.importSut", json!({"data": data, "group": "Comic", "select": true})).unwrap();
+    assert_eq!((&r["group"], &r["imported"], &r["count"], &r["folders"]), (&json!("Comic"), &json!(["Inker"]), &json!(1), &json!(1)));
+    assert_eq!(r["warnings"].as_array().map(Vec::len), Some(1), "{r}");
+    assert_eq!((s.tools.brush.size, s.tools.brush.shape_dynamics.size.minimum), (12.0, 0.3));
+    let again = s.execute("brush.presets.importSut", json!({"data": data, "group": "Comic"})).unwrap();
+    assert_eq!(again["group"], "Comic 2");
+    s.execute("brush.presets.importSut", json!({"data": data, "group": "Comic", "replace": true})).unwrap();
+    assert_eq!(s.tools.presets.len(), before + 2);
+    s.execute("file.new", json!({"width": 64, "height": 64})).unwrap();
+    s.execute("paint.stroke", json!({"points": [[5, 30], [60, 30]], "preset": "Inker"})).unwrap();
+
+    let error = s.execute("brush.presets.importSut", json!({"data": "QUJD"})).unwrap_err().to_string();
+    assert!(error.contains(".sut"), "{error}");
+    assert_eq!(s.tools.presets.len(), before + 2, "a refused file changes nothing");
+}
+
 /// #10433 review: a selected import becomes the current preset, so an unnamed Update Brush
 /// targets it, including after a `replace` re-import dropped the group the old current preset was in.
 #[test]

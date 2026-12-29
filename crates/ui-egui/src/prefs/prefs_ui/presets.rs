@@ -63,9 +63,9 @@ pub(crate) fn show_tools(app: &mut PhotocraftApp, ctx: &egui::Context) {
     }
 }
 
-/// The footer buttons of `kind`: Load… imports Photoshop brushes (.abr), so only Brushes has it.
+/// The footer buttons of `kind`: Load… imports brush files (.abr, .sut), so only Brushes has it.
 fn actions_for(kind: &str) -> Vec<(Label, Option<Label>)> {
-    if kind == "brushes" { vec![(tl!("Load…").into(), Some(tl!("Import brushes (.abr)").into()))] } else { Vec::new() }
+    if kind == "brushes" { vec![(tl!("Load…").into(), Some(tl!("Import brushes (.abr, .sut)").into()))] } else { Vec::new() }
 }
 
 /// The names of `kind`'s presets, in order (the manager keys each by its index).
