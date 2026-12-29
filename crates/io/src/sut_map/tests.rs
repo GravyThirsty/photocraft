@@ -89,25 +89,17 @@ fn what_cannot_be_kept_is_reported() {
             ("BrushRotationEffector", Value::Int(3 | 256)),
             ("CompositeMode", Value::Int(2)),
             ("BrushUseSpray", Value::Int(1)),
+            ("BrushRotationEffectorInSpray", Value::Int(3 | 256)),
             ("UseDualBrush", Value::Int(1)),
             ("BrushChangeStrokeColor", Value::Int(1)),
         ],
         &[],
     );
-    assert_eq!(b.shape_dynamics.size.control, Control::PenPressure);
+    assert_eq!(b.scattering.scatter.control, Control::PenPressure);
     assert!(!b.transfer.enabled);
-    for what in [
-        "speed",
-        "pressure only",
-        "presses harder",
-        "gap",
-        "could not be read",
-        "turned the tip",
-        "blending mode",
-        "spraying",
-        "second brush",
-        "colour changes",
-    ] {
+    for what in
+        ["speed", "pressure only", "presses harder", "gap", "could not be read", "turned the tip", "blending mode", "sprayed", "second brush", "colour changes"]
+    {
         assert!(mentions(&warnings, what), "{what}: {warnings:?}");
     }
 }
@@ -156,11 +148,131 @@ fn the_tip_turns_with_the_line_or_the_pen() {
     assert_eq!(turn(3 | 64 | 128).0.shape_dynamics.angle, Dynamic { jitter: 0.25, ..Dynamic::controlled(Control::Direction) });
 }
 
+/// The gap is a part of the full size, however flat the tip is; the engine measures from its narrow side.
+#[test]
+fn a_flat_tip_keeps_the_gap_of_its_full_size() {
+    let step = |thickness, kind| {
+        let settings = vec![
+            ("BrushSize", Value::Int(80)),
+            ("BrushInterval", Value::Int(50)),
+            ("BrushAutoIntervalType", Value::Int(kind)),
+            ("BrushThickness", Value::Int(thickness)),
+        ];
+        one(settings, &[]).0
+    };
+    for thickness in [25, 100, 200] {
+        let b = step(thickness, 0);
+        assert!((b.spacing * b.size * b.roundness - 40.0).abs() < 0.01, "{thickness}: {}", b.spacing);
+    }
+    // An automatic gap stays close enough to draw a smooth line.
+    assert_eq!(step(25, 1).spacing, BrushSettings::default().spacing);
+}
+
+#[test]
+fn a_gap_that_varies_has_its_middle_value() {
+    let gap = |sources, lowest| {
+        let settings = vec![("BrushInterval", Value::Int(100)), ("BrushIntervalEffector", effector(sources, lowest, [&[[0.0, 1.0], [1.0, 0.0]], &[]]))];
+        one(settings, &[]).0.spacing
+    };
+    assert_eq!(gap(16, [0; 4]), 0.5);
+    assert_eq!(gap(16, [50, 0, 0, 0]), 0.75);
+    assert_eq!(gap(128, [0, 0, 0, 80]), 0.9);
+}
+
 #[test]
 fn a_ribbon_lays_its_tips_along_the_line() {
-    let (b, warnings) = one(vec![("BrushRibbon", Value::Int(1)), ("BrushAutoIntervalType", Value::Int(2)), ("BrushRotation", Value::Real(190.0))], &[]);
-    assert_eq!((b.spacing, b.angle, b.shape_dynamics.angle), (1.0, 100.0, Dynamic::controlled(Control::Direction)));
+    let ribbon = |angle, settings: &[(&'static str, Value)]| {
+        let mut all = vec![
+            ("BrushRibbon", Value::Int(1)),
+            ("BrushInterval", Value::Real(74.5)),
+            ("BrushRotation", Value::Real(angle)),
+            ("BrushUsePatternImage", Value::Int(1)),
+            ("BrushPatternImageArray", references(&["a"])),
+        ];
+        all.extend_from_slice(settings);
+        one(all, &[("a", archive(4, 2, &[255; 8]))])
+    };
+    // End to end, whatever the gap: the image's height runs along the line, or its width after a quarter turn.
+    let (b, warnings) = ribbon(190.0, &[]);
+    assert_eq!((b.spacing, b.angle, b.shape_dynamics.angle), (0.5, 100.0, Dynamic::controlled(Control::Direction)));
     assert!(mentions(&warnings, "ribbon"));
+    assert_eq!(ribbon(90.0, &[]).0.spacing, 1.0);
+    // Narrowed across, the image is stored a quarter turn round; its height along the line is the same.
+    let (b, _) = ribbon(0.0, &[("BrushThickness", Value::Int(50))]);
+    assert_eq!(b.spacing * b.roundness, 0.5);
+}
+
+#[test]
+fn spraying_scatters_small_tips_over_the_brush() {
+    let spray = |settings: &[(&'static str, Value)]| {
+        let mut all = vec![
+            ("BrushSize", Value::Int(100)),
+            ("BrushInterval", Value::Int(50)),
+            ("BrushUseSpray", Value::Int(1)),
+            ("BrushSpraySize", Value::Int(20)),
+            ("BrushSprayDensity", Value::Int(7)),
+            ("BrushSizeEffector", effector(16, [30, 0, 0, 0], [&[], &[]])),
+            ("BrushRotationEffectorInSpray", Value::Int(3 | 128)),
+            ("BrushRotationRandomInSpray", Value::Int(40)),
+        ];
+        all.retain(|(name, _)| settings.iter().all(|(other, _)| other != name));
+        all.extend_from_slice(settings);
+        one(all, &[]).0
+    };
+    let b = spray(&[]);
+    // Half the brush's size is five radii of a tip; a step is half the brush's size.
+    assert_eq!((b.size, b.scattering.scatter.jitter, b.spacing * b.size), (20.0, 5.0, 50.0));
+    assert!(b.scattering.enabled && b.scattering.both_axes);
+    assert_eq!((b.scattering.count, b.shape_dynamics.angle.jitter), (7, 0.4));
+    // The pen changes the area, and the tips only where the file ties them to it.
+    assert_eq!((b.scattering.scatter.control, b.scattering.scatter.minimum), (Control::PenPressure, 0.3));
+    assert_eq!(b.shape_dynamics.size.control, Control::Off);
+    let b = spray(&[("BrushSpraySizeSyncBrushSize", Value::Int(1))]);
+    assert_eq!((b.shape_dynamics.size.control, b.scattering.scatter.control), (Control::PenPressure, Control::Off));
+    assert_eq!(b.scattering.scatter.jitter, 5.0);
+    // Without spraying the same settings do nothing.
+    assert!(!spray(&[("BrushUseSpray", Value::Int(0))]).scattering.enabled);
+}
+
+#[test]
+fn a_second_shape_that_cuts_becomes_the_dual_brush() {
+    let second = |mode, spray| {
+        let settings = vec![
+            ("UseDualBrush", Value::Int(1)),
+            ("DualBrushCompositeMode", Value::Int(mode)),
+            ("DualSize", Value::Int(60)),
+            ("DualHardness", Value::Int(40)),
+            ("DualInterval", Value::Int(20)),
+            ("DualUsePatternImage", Value::Int(1)),
+            ("DualPatternImageArray", references(&["a"])),
+            ("DualUseSpray", Value::Int(spray)),
+            ("DualSpraySize", Value::Int(12)),
+            ("DualSprayDensity", Value::Int(4)),
+        ];
+        let (b, warnings) = one(settings, &[("a", archive(3, 2, &[255; 6]))]);
+        (b.dual_brush, warnings)
+    };
+    let (d, _) = second(1, 0);
+    assert!(d.enabled && matches!(d.tip, TipShape::Sampled(_)));
+    assert_eq!((d.mode, d.size, d.hardness, d.spacing, d.scatter, d.count), (MaskMode::Multiply, 60.0, 0.4, 0.2, 0.0, 1));
+    let (d, _) = second(1, 1);
+    assert_eq!((d.size, d.spacing, d.scatter, d.both_axes, d.count), (12.0, 1.0, 5.0, true, 4));
+    let (d, warnings) = second(0, 0);
+    assert!(!d.enabled && mentions(&warnings, "second brush shape is not imported"), "{warnings:?}");
+}
+
+#[test]
+fn a_tip_with_colours_is_reported() {
+    let warnings = |rgba: [u8; 4]| {
+        let image = photocraft_codecs::Image::from_u8(2, 1, photocraft_codecs::ChannelLayout::Rgba, [[0, 0, 0, 255], rgba].concat()).unwrap();
+        let png = photocraft_codecs::encode(&image, photocraft_codecs::Format::Png, &Default::default()).unwrap();
+        let settings = vec![("BrushUsePatternImage", Value::Int(1)), ("BrushPatternImageArray", references(&["a"]))];
+        one(settings, &[("a", archive_of("thumbnail/thumbnail.png", &png))]).1
+    };
+    assert!(mentions(&warnings([200, 20, 20, 255]), "one colour"));
+    // The white inside an outline.
+    assert!(mentions(&warnings([255; 4]), "one colour"));
+    assert!(!mentions(&warnings([90, 90, 90, 255]), "one colour"));
 }
 
 #[test]

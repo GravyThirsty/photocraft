@@ -11,11 +11,11 @@ pub mod testkit;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use photocraft_paint::{
-    BrushPreset, BrushSettings, Control, Dynamic, GrayTile, MAX_BRUSH_SIZE, MaskMode, Pattern, PresetCaptures, ResponseCurve, ShapeDynamics, Texture, TipShape,
-    Transfer,
+    BrushPreset, BrushSettings, Control, DualBrush, Dynamic, GrayTile, MAX_BRUSH_SIZE, MAX_SCATTER, MaskMode, Pattern, PresetCaptures, ResponseCurve,
+    Scattering, ShapeDynamics, Texture, TipShape, Transfer,
 };
 
 use crate::abr_map::{MAX_PATTERN_EDGE, MAX_TIP_EDGE, bound_group_name, fit};
@@ -82,7 +82,28 @@ settings! {
     RotationSources = "BrushRotationEffector",
     RotationRandom = "BrushRotationRandomScale",
     Spray = "BrushUseSpray",
-    SecondShape = "UseDualBrush",
+    SpraySize = "BrushSpraySize",
+    SprayDensity = "BrushSprayDensity",
+    SprayFollowsSize = "BrushSpraySizeSyncBrushSize",
+    SprayBias = "BrushSprayBias",
+    SpraySizeEffector = "BrushSpraySizeEffector",
+    SprayDensityEffector = "BrushSprayDensityEffector",
+    SprayRotationSources = "BrushRotationEffectorInSpray",
+    SprayRotationRandom = "BrushRotationRandomInSpray",
+    Second = "UseDualBrush",
+    SecondMode = "DualBrushCompositeMode",
+    SecondSize = "DualSize",
+    SecondHardness = "DualHardness",
+    SecondInterval = "DualInterval",
+    SecondIntervalType = "DualAutoIntervalType",
+    SecondThickness = "DualThickness",
+    SecondThicknessVertical = "DualVerticalThicknes",
+    SecondRotation = "DualRotation",
+    SecondUseTip = "DualUsePatternImage",
+    SecondTip = "DualPatternImageArray",
+    SecondSpray = "DualUseSpray",
+    SecondSpraySize = "DualSpraySize",
+    SecondSprayDensity = "DualSprayDensity",
     ColorEachTip = "BrushChangePatternColor",
     ColorEachStroke = "BrushChangeStrokeColor",
     Darken = "BrushBlendPatternByDarken",
@@ -95,9 +116,7 @@ settings! {
 }
 
 /// Settings that are only reported, when they are on.
-const UNSUPPORTED: [(Key, &str); 11] = [
-    (Key::Spray, "the spraying effect is not imported"),
-    (Key::SecondShape, "the second brush shape is not imported"),
+const UNSUPPORTED: [(Key, &str); 9] = [
     (Key::ColorEachTip, "colour changes are not imported"),
     (Key::ColorEachStroke, "colour changes are not imported"),
     (Key::Darken, "marks that overlap by the darker one now build up"),
@@ -272,6 +291,8 @@ struct Images {
     archives: HashMap<String, Vec<u8>>,
     /// By path and quarter turn. Brushes that share an image share its samples.
     decoded: HashMap<(String, bool), Option<GrayTile>>,
+    /// The images with colours, or with light parts that would not be clear.
+    coloured: HashSet<String>,
     pixels_left: u64,
 }
 
@@ -279,7 +300,7 @@ impl Images {
     fn read(db: &Db) -> Result<Self, String> {
         let archives =
             db.rows("MaterialFile", &["OriginalPath", "FileData"])?.into_iter().filter_map(|r| Some((r.text(0)?.to_string(), r.blob(1)?.to_vec()))).collect();
-        Ok(Images { archives, decoded: HashMap::new(), pixels_left: MAX_IMAGE_PIXELS })
+        Ok(Images { archives, decoded: HashMap::new(), coloured: HashSet::new(), pixels_left: MAX_IMAGE_PIXELS })
     }
 
     /// The image's paint amount (darkness × opacity); `turned` gives it a quarter turn clockwise.
@@ -305,8 +326,15 @@ impl Images {
         let image = photocraft_codecs::decode_as_with(photocraft_codecs::Format::Png, png, &options).ok()?;
         let (w, h) = (image.width(), image.height());
         self.pixels_left = self.pixels_left.saturating_sub(u64::from(w) * u64::from(h));
-        let paint: Vec<f32> = image
-            .to_rgba8()
+        let pixels = image.to_rgba8();
+        let vivid = |&[r, g, b, a]: &[u8; 4]| {
+            let (light, dark) = (r.max(g).max(b), r.min(g).min(b));
+            a > 128 && (light - dark > 32 || dark > 192)
+        };
+        if pixels.as_chunks::<4>().0.iter().any(vivid) {
+            self.coloured.insert(path.to_string());
+        }
+        let paint: Vec<f32> = pixels
             .as_chunks::<4>()
             .0
             .iter()
@@ -354,14 +382,19 @@ impl Mapper {
         // Over 100 % the tip is longer than it is wide (or the other way round), at `size` × this.
         let thickness = num(Key::Thickness).map_or(1.0, |v| (v / 100.0).clamp(0.01, 10.0));
         let stretched = thickness > 1.0;
-        // A ribbon lays its tips end to end.
         let ribbon = int(Key::Ribbon) != 0;
-        let automatic_gap = if ribbon { 1.0 } else { d.spacing };
+        let spray = int(Key::Spray) != 0;
+        let area = num(Key::Size).map_or(d.size, |v| v.max(1.0));
+        // Spraying scatters tips of their own size over the brush's.
+        let tip = if spray { num(Key::SpraySize).map_or(area, |v| v.max(1.0)) } else { area };
+        // The gap is a part of the brush's size. An automatic one leaves an old number behind, and is
+        // close enough to draw a smooth line.
         let mut b = BrushSettings {
-            size: (num(Key::Size).map_or(d.size, |v| v.max(1.0)) * thickness.max(1.0)).min(MAX_BRUSH_SIZE),
+            size: (tip * thickness.max(1.0)).min(MAX_BRUSH_SIZE),
             hardness: percent(Key::Hardness, d.hardness),
-            // The number belongs to a fixed gap; an automatic one leaves an old number behind.
-            spacing: num(Key::Interval).filter(|_| int(Key::IntervalType) == 0).map_or(automatic_gap, |v| (v / 100.0).clamp(0.01, 10.0)),
+            spacing: num(Key::Interval)
+                .filter(|_| int(Key::IntervalType) == 0)
+                .map_or(d.spacing, |v| spacing(v / 100.0 * usual(effector(row, Key::IntervalEffector)) * area, tip * thickness.min(1.0))),
             opacity: percent(Key::Opacity, d.opacity),
             flow: percent(Key::Flow, d.flow),
             roundness: if stretched { 1.0 / thickness } else { thickness },
@@ -383,6 +416,10 @@ impl Mapper {
             if int(key) != 0 {
                 warn(text);
             }
+        }
+
+        if int(Key::Second) != 0 {
+            self.second(row, &mut b.dual_brush, warn);
         }
 
         let mut roundness = self.dynamic(row, Key::ThicknessEffector, warn);
@@ -409,7 +446,17 @@ impl Mapper {
                     }
                     match self.images.get(&path, turned) {
                         Some(tile) => {
+                            if ribbon {
+                                // The tips lie end to end, whatever the gap says: the image's height
+                                // runs along the line, or its width after a quarter turn.
+                                let upright = num(Key::Rotation).unwrap_or(0.0).to_radians().cos().abs() > std::f32::consts::FRAC_1_SQRT_2;
+                                let along = if upright != turned { tile.height } else { tile.width };
+                                b.spacing = spacing(along as f32, tile.width.max(tile.height) as f32 * thickness.min(1.0));
+                            }
                             b.tip = TipShape::Sampled(tile).into();
+                            if self.images.coloured.contains(&path) {
+                                warn("a tip with colours or light parts of its own paints in one colour, by its darkness");
+                            }
                             warn("the tip uses the file's reduced-size image, so a large brush looks softer");
                         }
                         None => warn("a tip image could not be read; the brush has a round tip"),
@@ -420,7 +467,16 @@ impl Mapper {
         }
 
         let mut shape = ShapeDynamics { size: self.dynamic(row, Key::SizeEffector, warn), roundness, ..Default::default() };
-        shape.angle = self.turning(row, warn);
+        if spray {
+            let spread = std::mem::replace(&mut shape.size, self.dynamic(row, Key::SpraySizeEffector, warn));
+            if int(Key::SprayFollowsSize) != 0 && shape.size.control == Control::Off {
+                // The tips shrink with the area they are sprayed over. Their lowest size is shared.
+                shape.size = Dynamic { jitter: shape.size.jitter, minimum: spread.minimum, ..spread };
+            }
+            b.scattering = self.spray(row, area / b.size, spread, &shape.size, warn);
+        }
+        let (sources, random) = if spray { (Key::SprayRotationSources, Key::SprayRotationRandom) } else { (Key::RotationSources, Key::RotationRandom) };
+        shape.angle = turning(int(sources), percent(random, 0.0), warn);
         if ribbon {
             // The tip's height runs along the line, where Direction puts its width.
             b.angle = (b.angle - 90.0).rem_euclid(360.0);
@@ -452,43 +508,71 @@ impl Mapper {
         b
     }
 
-    /// What turns the tip.
-    fn turning(&self, row: &Row, warn: &mut dyn FnMut(&'static str)) -> Dynamic {
-        let sources = row.int(Key::RotationSources as usize).unwrap_or(0);
-        let mut d = Dynamic::default();
-        if sources & TURN_RANDOM != 0 {
-            d.jitter = row.num(Key::RotationRandom as usize).map_or(0.0, |v| (v as f32 / 100.0).clamp(0.0, 1.0));
+    /// Tips scattered up to `spread` tip lengths apart, some at each step.
+    fn spray(&self, row: &Row, spread: f32, mut scatter: Dynamic, size: &Dynamic, warn: &mut dyn FnMut(&'static str)) -> Scattering {
+        warn("sprayed marks spread evenly over the brush");
+        if row.num(Key::SprayBias as usize).is_some_and(|v| v != 0.0) {
+            warn("spray that gathers in the middle or at the edge spreads evenly");
         }
-        let mut controls = [(TURN_LINE, Control::Direction), (TURN_TWIST, Control::Rotation), (TURN_LEAN, Control::PenTilt)]
-            .into_iter()
-            .filter(|(bit, _)| sources & bit != 0)
-            .map(|(_, control)| control);
-        if let Some(control) = controls.next() {
-            d.control = control;
-            warn("the tip turns with the pen or the line, but may start from another angle");
+        // The spread is measured in tips, so tips that follow the pen already take it along.
+        if size.control != Control::Off || scatter.control == Control::PenTilt {
+            scatter = Dynamic::default();
         }
-        if controls.next().is_some() || sources & !(TURN_UNUSED | TURN_LEAN | TURN_TWIST | TURN_LINE | TURN_RANDOM) != 0 {
-            warn("something else that turned the tip is not imported");
+        scatter.jitter = spread.clamp(0.0, MAX_SCATTER);
+        Scattering {
+            enabled: true,
+            scatter,
+            both_axes: true,
+            count: row.int(Key::SprayDensity as usize).unwrap_or(1).clamp(1, 16) as u32,
+            count_jitter: self.dynamic(row, Key::SprayDensityEffector, warn),
         }
-        d
+    }
+
+    /// The second shape, where it cuts into the first.
+    fn second(&mut self, row: &Row, out: &mut DualBrush, warn: &mut dyn FnMut(&'static str)) {
+        let num = |k: Key| row.num(k as usize).map(|v| v as f32);
+        let int = |k: Key| row.int(k as usize).unwrap_or(0);
+        let Some((mode, near)) = mask_mode(int(Key::SecondMode)) else {
+            warn("the second brush shape is not imported");
+            return;
+        };
+        if near {
+            warn("the second shape's mode became the nearest one PhotoCraft has");
+        }
+        warn("the second brush shape no longer follows the pen, and its texture is not imported");
+        let thickness = num(Key::SecondThickness).map_or(1.0, |v| (v / 100.0).clamp(0.01, 1.0));
+        let area = num(Key::SecondSize).map_or(out.size, |v| v.max(1.0));
+        let spray = int(Key::SecondSpray) != 0;
+        let size = if spray { num(Key::SecondSpraySize).map_or(area, |v| v.max(1.0)) } else { area };
+        let turned = int(Key::SecondThicknessVertical) == 0 && thickness < 1.0;
+        *out = DualBrush {
+            enabled: true,
+            mode,
+            size: size.min(MAX_BRUSH_SIZE),
+            hardness: num(Key::SecondHardness).map_or(1.0, |v| (v / 100.0).clamp(0.0, 1.0)),
+            roundness: thickness,
+            angle: (num(Key::SecondRotation).unwrap_or(0.0) + if turned { 90.0 } else { 0.0 }).rem_euclid(360.0),
+            spacing: num(Key::SecondInterval)
+                .filter(|_| int(Key::SecondIntervalType) == 0)
+                .map_or(BrushSettings::default().spacing, |v| spacing(v / 100.0 * area, size)),
+            scatter: if spray { (area / size).clamp(0.0, MAX_SCATTER) } else { 0.0 },
+            both_axes: spray,
+            count: if spray { int(Key::SecondSprayDensity).clamp(1, 16) as u32 } else { 1 },
+            ..DualBrush::default()
+        };
+        if int(Key::SecondUseTip) != 0 {
+            match row.blob(Key::SecondTip as usize).and_then(first_reference).and_then(|(_, path)| self.images.get(&path, turned)) {
+                Some(tile) => out.tip = TipShape::Sampled(tile),
+                None => warn("a tip image could not be read; the brush has a round tip"),
+            }
+        }
     }
 
     fn texture(&self, row: &Row, tile: GrayTile, warn: &mut dyn FnMut(&'static str)) -> Texture {
         let num = |k: Key| row.num(k as usize).map(|v| v as f32);
         let int = |k: Key| row.int(k as usize).unwrap_or(0);
         let (w, h, v) = fit(tile.width, tile.height, tile.to_f32(), MAX_PATTERN_EDGE);
-        // The modes in the order of the file's numbers; `true` is only the nearest one.
-        let (mode, near) = match int(Key::TextureMode) {
-            1 => (MaskMode::Multiply, false),
-            2 => (MaskMode::Subtract, false),
-            3 => (MaskMode::Darken, true),
-            4 => (MaskMode::LinearHeight, true),
-            5 => (MaskMode::Overlay, false),
-            6 => (MaskMode::ColorDodge, false),
-            7 => (MaskMode::HardMix, false),
-            8 => (MaskMode::Height, false),
-            _ => (MaskMode::Multiply, true),
-        };
+        let (mode, near) = mask_mode(int(Key::TextureMode)).unwrap_or((MaskMode::Multiply, true));
         if near {
             warn("the texture's mode became the nearest one PhotoCraft has");
         }
@@ -519,6 +603,66 @@ impl Mapper {
         };
         dynamic(&e, warn)
     }
+}
+
+/// What a setting is multiplied by with the pen pressed halfway and chance in the middle.
+fn usual(effector: Option<Effector>) -> f32 {
+    let Some(e) = effector else { return 1.0 };
+    let [low_pressure, _, _, low_random] = e.lowest.map(|v| (v as f32 / 100.0).clamp(0.0, 1.0));
+    let mut out = 1.0;
+    if e.sources & PRESSURE != 0 {
+        let curve = &e.curves[0];
+        let y = curve.windows(2).find(|w| w[0][0] <= 0.5 && w[1][0] >= 0.5).map_or(1.0, |w| {
+            let across = (w[1][0] - w[0][0]).max(1e-6);
+            w[0][1] + (w[1][1] - w[0][1]) * (0.5 - w[0][0]) / across
+        });
+        out *= low_pressure + (1.0 - low_pressure) * y.clamp(0.0, 1.0);
+    }
+    if e.sources & RANDOM != 0 {
+        out *= (1.0 + low_random) / 2.0;
+    }
+    out
+}
+
+/// PhotoCraft measures the distance between marks in widths of the tip's narrow side.
+fn spacing(distance: f32, narrow: f32) -> f32 {
+    (distance / narrow.max(0.01)).clamp(0.01, 10.0)
+}
+
+/// How a texture or a second shape cuts into the tip, by the file's number; `true` is only the
+/// nearest mode. `None` for a number that does not cut.
+fn mask_mode(number: i64) -> Option<(MaskMode, bool)> {
+    Some(match number {
+        1 => (MaskMode::Multiply, false),
+        2 => (MaskMode::Subtract, false),
+        3 => (MaskMode::Darken, true),
+        4 => (MaskMode::LinearHeight, true),
+        5 => (MaskMode::Overlay, false),
+        6 => (MaskMode::ColorDodge, false),
+        7 => (MaskMode::HardMix, false),
+        8 => (MaskMode::Height, false),
+        _ => return None,
+    })
+}
+
+/// What turns the tip, from the sources and how far chance turns it.
+fn turning(sources: i64, random: f32, warn: &mut dyn FnMut(&'static str)) -> Dynamic {
+    let mut d = Dynamic::default();
+    if sources & TURN_RANDOM != 0 {
+        d.jitter = random;
+    }
+    let mut controls = [(TURN_LINE, Control::Direction), (TURN_TWIST, Control::Rotation), (TURN_LEAN, Control::PenTilt)]
+        .into_iter()
+        .filter(|(bit, _)| sources & bit != 0)
+        .map(|(_, control)| control);
+    if let Some(control) = controls.next() {
+        d.control = control;
+        warn("the tip turns with the pen or the line, but may start from another angle");
+    }
+    if controls.next().is_some() || sources & !(TURN_UNUSED | TURN_LEAN | TURN_TWIST | TURN_LINE | TURN_RANDOM) != 0 {
+        warn("something else that turned the tip is not imported");
+    }
+    d
 }
 
 fn effector(row: &Row, key: Key) -> Option<Effector> {

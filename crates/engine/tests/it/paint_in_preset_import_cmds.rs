@@ -63,7 +63,8 @@ fn sut_import_adds_a_group_and_paints() {
         Value,
         testkit::{Brush, effector, sut},
     };
-    let settings = vec![("BrushSize", Value::Real(12.0)), ("BrushSizeEffector", effector(16, [30, 0, 0, 0], [&[], &[]])), ("BrushUseSpray", Value::Int(1))];
+    let settings =
+        vec![("BrushSize", Value::Real(12.0)), ("BrushSizeEffector", effector(16, [30, 0, 0, 0], [&[], &[]])), ("BrushUseWaterColor", Value::Int(1))];
     let bytes = sut(&[Brush { name: "Inker", folder: "Line", settings }], &[]);
     let data = photocraft_paint::tile::b64_encode(&bytes);
     let mut s = Session::new();

@@ -480,17 +480,17 @@ mod tests {
             Value,
             testkit::{Brush, sut},
         };
-        let bytes = sut(&[Brush { name: "Inker", folder: "", settings: vec![("BrushSize", Value::Real(12.0)), ("BrushUseSpray", Value::Int(1))] }], &[]);
+        let bytes = sut(&[Brush { name: "Inker", folder: "", settings: vec![("BrushSize", Value::Real(12.0)), ("BrushUseWaterColor", Value::Int(1))] }], &[]);
         let files = Arc::new(ScriptedFiles::answering([Picked::Contents(vec![("Comic.sut".into(), bytes)])]));
         let mut app = PhotocraftApp::new(photocraft_engine::Session::new(), crate::Services { files: Some(files.clone()), ..Default::default() });
         import_brushes(&mut app).unwrap();
         app.poll_file_dialog();
         assert!(files.requests()[0].filters[0].extensions.iter().any(|x| x == "sut"));
-        assert_eq!(app.ui.status, "Imported 1 brush from Comic: the spraying effect is not imported");
+        assert_eq!(app.ui.status, "Imported 1 brush from Comic: colour mixing is not imported");
         assert!(app.session.tools.presets.iter().any(|p| p.group == "Comic" && p.name == "Inker"));
         assert_eq!((app.session.tools.current_preset.as_deref(), app.session.tools.brush.size), (Some("Inker"), 12.0));
-        let notice = app.ui.notices.last().expect("the spraying effect is reported");
-        assert!(notice.lines.iter().any(|l| l.contains("spraying")), "{:?}", notice.lines);
+        let notice = app.ui.notices.last().expect("the colour mixing is reported");
+        assert!(notice.lines.iter().any(|l| l.contains("colour mixing")), "{:?}", notice.lines);
         assert!(is_shown(&app, "brushes"));
     }
 

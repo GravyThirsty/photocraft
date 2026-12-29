@@ -21,8 +21,10 @@ A `.sut` file is an SQLite 3 database.
 | File | Brush |
 | --- | --- |
 | Size, hardness, opacity, flow, rotation, anti-aliasing | The setting of the same meaning |
-| Fixed gap, in percent | Spacing, 1 % at least. An automatic gap becomes the default spacing. |
-| Ribbon | Separate marks, with the height of the tip along the line, end to end when the gap is automatic |
+| Fixed gap, in percent of the brush size | Spacing, 1 % at least. PhotoCraft measures it from the tip's narrow side, so a flat tip gets a larger number. A gap that varies keeps its value at half pressure. An automatic gap becomes the default spacing. |
+| Ribbon | Separate marks end to end, with the height of the tip along the line |
+| Spraying: tip size, density, random size and angle | Scattering on both axes over the brush size, with the density as its count. Tips tied to the brush size follow the pen with it. |
+| Second shape that cuts into the first: mode, size, hardness, gap, thickness, angle, tip, spraying | Dual Brush |
 | Thickness | Roundness. Roundness only narrows a tip from top to bottom, so a tip narrowed across is stored a quarter turn round and its angle turns it back. Over 100 % it makes the brush larger and narrows the other side. |
 | Size, thickness, opacity and flow following the pen | Shape Dynamics and Transfer: pressure or tilt with its lowest value and curve; random becomes jitter. A small dip in a pressure curve is levelled out. |
 | Angle following the line, the pen's lean or its twist; random rotation | Angle control and jitter |
@@ -30,7 +32,7 @@ A `.sut` file is an SQLite 3 database.
 | First tip image | Sampled tip; dark, opaque pixels paint |
 | Texture image, scale, density, inversion, mode, per-mark | Texture |
 
-Everything else is reported in the result's `warnings`: spraying, second brush shapes, colour changes, colour mixing, watercolour edges, tapers, stabilising, blending modes, pen speed, settings that grow with tilt or fall as the pressure rises, a texture's brightness, contrast and rotation, and texture modes with only a near equivalent. Tips and textures come from the reduced-size images in the file, because the full-size ones are in a form that is not documented and that the importer leaves alone.
+Everything else is reported in the result's `warnings`: spraying that gathers in the middle or at the edge, second brush shapes that add to the first, the pen settings and texture of a second shape, tips with colours of their own, colour changes, colour mixing, watercolour edges, tapers, stabilising, blending modes, pen speed, settings that grow with tilt or fall as the pressure rises, a texture's brightness, contrast and rotation, and texture modes with only a near equivalent. Tips and textures come from the reduced-size images in the file, because the full-size ones are in a form that is not documented and that the importer leaves alone.
 
 ## Limits
 
